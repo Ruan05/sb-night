@@ -374,7 +374,6 @@
       <div class="logo">🕯️</div><h1>Slow Burn</h1>
       <p class="tag">A game for two that gets hotter every round.</p>
       ${joinCode ? `<p class="invite">You’ve been invited to play 💌</p>` : ''}
-      <label class="check"><input type="checkbox" id="adult"> <span>We’re both 18+ and playing by mutual choice.</span></label>
       ${joinCode
         ? `<button class="btn" data-local="join">Join the game</button>`
         : `<button class="btn" data-local="host">Start · two phones</button>
@@ -412,7 +411,6 @@
       <p class="lbl">Who are you?</p>
       <div class="seg"><button class="chip ${draft.name === 'Ruan' && draft.sex === 'm' ? 'sel' : ''}" data-local="who" data-n="Ruan" data-s="m">♂ Ruan</button><button class="chip ${draft.name === 'Anna' && draft.sex === 'f' ? 'sel' : ''}" data-local="who" data-n="Anna" data-s="f">♀ Anna</button></div>
       <label class="lbl" for="nm">Your name</label><input id="nm" maxlength="20" autocomplete="off" autocapitalize="words" value="${esc(draft.name || '')}" placeholder="Your name">
-      <div class="seg"><button class="chip ${draft.sex === 'm' ? 'sel' : ''}" data-local="sex" data-s="m">He / him</button><button class="chip ${draft.sex === 'f' ? 'sel' : ''}" data-local="sex" data-s="f">She / her</button></div>
       <p class="fine">Pick he/she on both phones to unlock the explicit him-and-her cards from Hot up.</p>
       <p class="lbl">How hot can it get tonight?</p>
       <div class="seg">${LEVELS.map((_, i) => i).slice(1).map(i => `<button class="chip ${draft.ceil === i ? 'sel' : ''}" data-local="ceil" data-v="${i}">${LEVELS[i].emoji} ${LEVELS[i].name}</button>`).join('')}</div>

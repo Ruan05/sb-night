@@ -515,7 +515,6 @@
     $app.innerHTML = `<main class="center landing"><div class="logo">🎲</div><h1>Hot Moves</h1>
       <p class="tag">26 two-player games. Explicit stakes. All night long.</p>
       ${joinCode ? `<p class="invite">You’ve been challenged 😏</p>` : ''}
-      <label class="check"><input type="checkbox" id="adult"> <span>We’re both 18+ and playing by mutual choice.</span></label>
       ${joinCode ? `<button class="btn" data-local="join">Accept the challenge</button>`
         : `<button class="btn" data-local="host">Start · two phones</button><button class="btn ghost" data-local="solo">Play on one phone</button>
           ${rd && rd.phase !== 'lobby' ? `<button class="btn link" data-local="resumeDuo">Resume our two-phone game</button>` : ''}
@@ -536,8 +535,6 @@
     shell(`<div class="form"><h2>Your private setup</h2><p class="muted">Only you see this.</p>
       <p class="lbl">Who’s playing on this phone?</p>
       <div class="seg"><button class="chip ${draft.name === 'Ruan' && draft.sex === 'm' ? 'sel' : ''}" data-local="who" data-n="Ruan" data-s="m">♂ Ruan</button><button class="chip ${draft.name === 'Anna' && draft.sex === 'f' ? 'sel' : ''}" data-local="who" data-n="Anna" data-s="f">♀ Anna</button></div>
-      <div class="seg"><button class="chip ${draft.sex === 'm' ? 'sel' : ''}" data-local="sex" data-s="m">He / him</button><button class="chip ${draft.sex === 'f' ? 'sel' : ''}" data-local="sex" data-s="f">She / her</button></div>
-      <p class="fine">Picking him/her unlocks anatomy-specific Hot, Wild & XXX cards.</p>
       <label class="lbl" for="nm">Your name</label><input id="nm" maxlength="20" autocomplete="off" autocapitalize="words" value="${esc(draft.name || '')}" placeholder="Your name">
       <p class="lbl">Highest stakes tonight</p>
       <div class="seg">${LEVELS.map((_, i) => i).map(i => `<button class="chip ${draft.ceil === i ? 'sel' : ''}" data-local="ceil" data-v="${i}">${LEVELS[i].emoji} ${LEVELS[i].name}</button>`).join('')}</div>
