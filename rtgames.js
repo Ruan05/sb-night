@@ -435,12 +435,14 @@
   // ======================= NIGHT FLIGHT (Badland-style flock race) =======================
   // Both phones fly the same seeded course. Camera and hazards run off a wall-clock frame (host-aligned, like race() in games3.js);
   // each phone simulates only its own flock and the partner is a ghost from ~10 Hz state packets. One phone: left/right halves.
-  const FL_TIME = 75, FL_MAXN = 12;
+  const FL_MAXN = 12;
   const flight = {
-    name: 'Night Flight', emoji: '🦇', desc: 'Tap to flap your fuzzy flock through the neon forest. Grab clone pods, dodge saws. Every lost clone costs you.', rt: true,
+    name: 'Night Flight', emoji: '🦇', desc: 'Flap through the neon forest, grow your flock and dodge hazards. Challenge narrows the route.', rt: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { esc, nm, trig, moment, other } = H();
+      const challenge = X.g.format === 'challenge';
+      const FL_TIME = X.g.format === 'quick' ? 35 : challenge ? 90 : 75;
       el.innerHTML = `<div class="rthud" id="fhud"></div><div class="rtbox" id="fbox"></div><p class="muted small">${X.solo ? `Tap the left half for ${esc(nm('h'))}, the right half for ${esc(nm('g'))}.` : 'Tap to flap.'} 🥚 +2 clones · ⇧ big · ⇩ tiny · 🔥 dares your partner. Score = distance + 50/clone + 10/pod.</p>`;
       const hud = el.querySelector('#fhud');
       const { c, ctx, fit } = makeCanvas(el.querySelector('#fbox'), 1.25, window.innerHeight - 230);
@@ -455,17 +457,17 @@
       const HZ = [], PK = [], ZN = [];
       {
         let x = 1.5, lastHeat = 0, narrow = false;
-        while (x < 44) {
+        while (x < (challenge ? 52 : 44)) {
           const prog = Math.min(1, x / 20), r = rand(), top = ceilY(x), bot = gndY(x), span = bot - top;
           let o;
           if (narrow) { o = { k: 'gate', x, cy: (top + bot) / 2 + (rand() - 0.5) * span * 0.3, gap: 0.12, hw: 0.04, narrow: true }; narrow = false; }
-          else if (r < 0.36 - prog * 0.08) o = { k: 'gate', x, cy: top + 0.2 + rand() * (span - 0.4), gap: 0.33 - prog * 0.07, hw: 0.045 };
+          else if (r < 0.36 - prog * 0.08) o = { k: 'gate', x, cy: top + 0.2 + rand() * (span - 0.4), gap: (challenge ? 0.27 : 0.33) - prog * 0.07, hw: 0.045 };
           else if (r < 0.53) o = { k: 'saw', x, y: top + 0.22 + rand() * (span - 0.44), amp: 0.05 + rand() * 0.1, r: 0.045 + rand() * 0.02, w: 0.02 + rand() * 0.02, ph: rand() * 6.28 };
           else if (r < 0.7) o = { k: 'pend', x, L: 0.3 + rand() * 0.22, A: 0.7 + rand() * 0.35, r: 0.045, w: 0.028 + rand() * 0.012, ph: rand() * 6.28 };
           else if (r < 0.85) o = { k: 'boul', x, r: 0.05 + rand() * 0.025, rng: 0.18 + rand() * 0.15, w: 0.012 + rand() * 0.01, ph: rand() * 6.28 };
           else o = { k: 'block', x, y: top + 0.2 + rand() * (span - 0.4), hw: 0.05, push: { h: 0, g: 0 } };
           HZ.push(o);
-          const gapX = 0.6 - prog * 0.12 + rand() * 0.14;
+          const gapX = (challenge ? 0.52 : 0.6) - prog * 0.12 + rand() * 0.14;
           const px = x + gapX / 2, pt = ceilY(px), pb = gndY(px), py = pt + 0.14 + rand() * (pb - pt - 0.28), pr = rand();
           let pk = null;
           if (pr < 0.3) pk = 'pod'; else if (pr < 0.4) pk = 'grow'; else if (pr < 0.52) { pk = 'shrink'; narrow = true; } else if (pr < 0.6 && x - lastHeat > 6) { pk = 'heat'; lastHeat = x; }

@@ -92,10 +92,10 @@ window.FORFEITS = [
   ],
   // 4 · XXX
   [
-    f('Oral on {P} for the whole next game — stop only if they say so.', ['oral'], 0, '{M} pleasures {P} all game 🔞', 1),
+    f('Offer {P} oral during the next game if you both want it. Either of you can stop at any time.', ['oral'], 0, '{M} pleasures {P} all game 🔞', 1),
     f('Next 2 games: every time {P} scores, they get 20 seconds of sex in any position.', [], 0, '{P} scores = 20 s of sex 🔞', 2),
     f('Wear a toy that {P} controls for the next 2 games.', ['toys'], 0, '{P} controls {M}’s toy 🎮', 2),
-    f('Go down on {P} until they say stop.', ['oral'], 120),
+    f('If you both want to, go down on {P} for up to two minutes.', ['oral'], 120),
     f('Mouth only between {P}’s legs — hands behind your back.', ['oral', 'restraint'], 60),
     f('69 for the timer. First to break owes the other a finish later.', ['oral'], 60),
     f('{P} picks a position. Have sex in it until the timer ends.', [], 90),
@@ -115,7 +115,7 @@ window.FORFEITS = [
 window.TIE_X = [
   ['Tie! Go down on each other at the same time — 60 seconds.', 'Tie! Both naked — play the next game skin to skin.'],
 ];
-window.TIE_TAGS = [[[], []], [[], ['strip']], [[], []], [[], []], [['oral'], ['strip']]];
+window.TIE_TAGS = [[[], []], [[], ['strip']], [['strip'], []], [[], []], [['oral'], ['strip']]];
 
 // Dice/Memory moments for the new level.
 DECK.dice.act.push(['Suck', 'Lick', 'Kiss', 'Bite', 'Stroke', 'Worship']);

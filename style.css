@@ -184,3 +184,31 @@ header{flex-direction:column;gap:6px}
 .wctl .chip{min-height:40px;padding:6px 10px;font-size:13px}
 .card.wild{border:2px solid var(--acc2);font-size:18px}
 body.rtmode .bigtoast{top:calc(env(safe-area-inset-top) + 6px);left:8px;right:8px;padding:10px 12px;font-size:15px;border-radius:14px;background:rgba(20,0,10,.88)}
+
+.format-choice { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; padding:8px 14px; border:1px solid #ffffff30; border-radius:14px; }
+.format-choice select { min-height:44px; padding:0 10px; font:inherit; color:inherit; background:#2a1826; border:1px solid #ffffff40; border-radius:8px; }
+.table-board { position:relative; container-type:inline-size; overflow:hidden; width:min(100%, 320px); aspect-ratio:1; margin:12px auto; isolation:isolate; box-shadow:0 8px 25px #0007; }
+.dartboard { border-radius:50%; background:radial-gradient(circle, #ff567b 0 9.9%, #e5b547 10% 20.9%, #146d83 21% 35%, #526b8a 35.5% 57.5%, #222038 58% 69.5%, #796393 70%); }
+.table-dot,.golf-trail,.golf-sand,.golf-wall,.golf-cup,.golf-aim,.ring-fighter { position:absolute; left:var(--x); top:var(--y); transform:translate(-50%,-50%); }
+.table-dot,.ring-fighter { width:13px; aspect-ratio:1; border-radius:50%; border:2px solid #fff; box-shadow:0 0 6px #000a; }
+.dart-h { background:#ff335f; }.dart-g { background:#ffd23f; }
+.dart-sweep { position:absolute; inset:0; animation:dart-x var(--speed) linear infinite var(--dir); }
+.dart-sight { position:absolute; top:50%; left:50%; width:20px; aspect-ratio:1; border:2px solid #fff; border-radius:50%; box-shadow:0 0 6px #07111c; animation:dart-y calc(var(--speed) * 1.39) linear infinite alternate; }
+@keyframes dart-x { from { transform:translateX(-44%); } to { transform:translateX(44%); } }
+@keyframes dart-y { from { transform:translate(-50%, calc(-50% - 43cqw)); } to { transform:translate(-50%, calc(-50% + 43cqw)); } }
+@media (prefers-reduced-motion:reduce) { .dart-sweep { --speed:2200ms !important; } }
+.golf-board { border:4px solid #59aa64; border-radius:18px; background:repeating-linear-gradient(125deg,#165044 0 18px,#194b42 18px 36px); }
+.golf-sand { width:var(--size); aspect-ratio:1; border-radius:44% 50% 46% 55%; background:#b88a4c; opacity:.85; }
+.golf-wall { width:var(--w); height:var(--h); background:#cabfc5; border-radius:2px; }
+.golf-cup { width:8%; aspect-ratio:1; border-radius:50%; background:#0c0810; border:2px solid #b6ebc2; }
+.golf-aim { width:18%; height:2px; background:#fff; transform:rotate(var(--angle)); transform-origin:left; opacity:.8; pointer-events:none; }
+.golf-trail { width:4px; height:4px; border-radius:50%; opacity:.55; }
+.golf-controls { display:grid; grid-template-columns:1fr 1fr; gap:12px; width:100%; }
+.golf-controls label { display:grid; gap:4px; }
+.golf-controls input { min-width:0; width:100%; height:36px; accent-color:#ff597d; }
+.ring-names { display:flex; justify-content:space-between; margin:14px 0 8px; }
+.ring-strip { position:relative; height:74px; border:2px solid #ab699a; border-radius:12px; background:repeating-linear-gradient(90deg,#4e2949 0 8%,#573350 8% 16%); }
+.ring-strip::before,.ring-strip::after { content:''; position:absolute; inset:0 auto 0 10%; border-left:2px solid #f0b2db; }
+.ring-strip::after { inset:0 10% 0 auto; }
+.ring-fighter { width:22px; transition:left 180ms ease; }
+.seg .chip small { display:block; font-size:.72em; }

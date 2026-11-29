@@ -6,6 +6,8 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const mulberry = seed => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
+  const raceDuration = format => format === 'quick' ? 30 : format === 'challenge' ? 80 : 60;
+
   // ---------------- shared race engine ----------------
   function race(el, X, o) {
     const { esc, nm, other, trig, moment } = H();
@@ -14,13 +16,14 @@
     const c = document.createElement('canvas'); c.className = 'rtc'; c.style.touchAction = 'none'; box.appendChild(c);
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const aspect = X.solo ? o.soloAspect : o.aspect;
-    let W = Math.min(el.clientWidth || 340, 480), Hh = W * aspect; const lim = window.innerHeight - 230; if (Hh > lim) { Hh = lim; W = Hh / aspect; }
+    let W = Math.min(el.clientWidth || 340, 480), Hh = W * aspect; const lim = Math.max(180, window.innerHeight - 230); if (Hh > lim) { Hh = lim; W = Hh / aspect; }
     c.style.width = W + 'px'; c.style.height = Hh + 'px'; c.width = W * dpr; c.height = Hh * dpr;
     const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const world = o.world(mulberry(X.g.seed));
     const P = { h: o.player(), g: o.player() };
     const mine = X.solo ? ['h', 'g'] : [X.me];
     const vps = X.solo ? { g: { x: 0, y: 0, w: W, h: Hh / 2 }, h: { x: 0, y: Hh / 2, w: W, h: Hh / 2 } } : { [X.me]: { x: 0, y: 0, w: W, h: Hh } };
+    let hudText = '';
     let frame = 0, cd = 180, over = false, startAt = 0, pz = 0, sentDone = false;
     const now = () => Date.now(), elapsed = () => (startAt ? (pz || now()) - startAt : 0);
     // pausing shifts the wall-clock start so paused time doesn't count
@@ -49,9 +52,9 @@
     c.addEventListener('pointerup', e => {
       const s = ptr.get(e.pointerId); ptr.delete(e.pointerId); if (!s) return;
       const r = c.getBoundingClientRect(), dx = e.clientX - r.left - s.x, dy = e.clientY - r.top - s.y;
-      if (!over && cd <= 0 && !X.paused()) o.input(P[s.k], 'up', { dx, dy, x: s.x - vps[s.k].x, w: vps[s.k].w });
+      if (!over && cd <= 0) o.input(P[s.k], 'up', { dx, dy, x: s.x - vps[s.k].x, w: vps[s.k].w, cancel: X.paused() });
     });
-    c.addEventListener('pointercancel', e => { const s = ptr.get(e.pointerId); ptr.delete(e.pointerId); if (s) o.input(P[s.k], 'up', { dx: 0, dy: 0, x: s.x, w: vps[s.k].w, cancel: true }); });
+    c.addEventListener('pointercancel', e => { const s = ptr.get(e.pointerId); ptr.delete(e.pointerId); if (s) o.input(P[s.k], 'up', { dx: 0, dy: 0, x: s.x - vps[s.k].x, w: vps[s.k].w, cancel: true }); });
     function end() {
       if (over || !(X.isHost || X.solo)) return;
       over = true;
@@ -89,7 +92,8 @@
       if (X.solo) { ctx.fillStyle = '#000'; ctx.fillRect(0, Hh / 2 - 1, W, 2); }
       if (cd > 0) { ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(0, 0, W, Hh); ctx.fillStyle = '#fff'; ctx.font = 'bold 48px -apple-system'; ctx.textAlign = 'center'; ctx.fillText(Math.ceil(cd / 60), W / 2, Hh / 2 + 16); }
       const tl = Math.max(0, Math.ceil(o.dur - elapsed() / 1000));
-      hud.innerHTML = `<span class="on">🔴 ${esc(nm('h'))} ${Math.round(P.h.score)}${P.h.crashes ? ' 💥' + P.h.crashes : ''}</span><span>⏱ ${tl}s</span><span class="on">${Math.round(P.g.score)}${P.g.crashes ? ' 💥' + P.g.crashes : ''} ${esc(nm('g'))} 🟡</span>`;
+      const nextHud = `<span class="on">🔴 ${esc(nm('h'))} ${Math.round(P.h.score)}${P.h.crashes ? ' 💥' + P.h.crashes : ''}</span><span>⏱ ${tl}s</span><span class="on">${Math.round(P.g.score)}${P.g.crashes ? ' 💥' + P.g.crashes : ''} ${esc(nm('g'))} 🟡</span>`;
+      if (nextHud !== hudText) { hud.innerHTML = nextHud; hudText = nextHud; }
     }
     let id = 0, last = performance.now(), acc = 0, alive = true;
     const loopf = now => { if (!alive) return; acc += Math.min(100, now - last); last = now; let n = 0; while (acc >= 16.67 && n < 5) { update(); acc -= 16.67; n++; } draw(); id = requestAnimationFrame(loopf); };
@@ -124,12 +128,13 @@
   // ======================= LANE RUSH (3-lane runner) =======================
   const TOP = 2.2, RAMP = 5, PU = { mag: ['🧲', 480, '#ff3b5c'], jet: ['🚀', 360, '#ff9f1c'], sh: ['🛡️', 0, '#3ec8ff'], x2: ['2×', 600, '#ffd23f'], fire: ['🔥', 0, '#ff2d55'] };
   const laneRush = {
-    name: 'Lane Rush', emoji: '🏃', desc: 'PvP runner: dodge trains, jump barriers, slide under bars, grab power-ups. 60 s. Crash = strip.', rt: true,
+    name: 'Lane Rush', emoji: '🏃', desc: 'Dodge trains, jump barriers and collect power-ups. Challenge speeds up the course.', rt: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { nm } = H();
+      const challenge = X.g.format === 'challenge', courseEnd = challenge ? 4700 : 3400;
       return race(el, X, {
-        dur: 60, aspect: 1.35, soloAspect: 1.5, crashCost: 60,
+        dur: raceDuration(X.g.format), aspect: 1.35, soloAspect: 1.5, crashCost: 60,
         help: 'Swipe ←/→ to switch lanes, tap or swipe ↑ to jump, swipe ↓ to slide. Ramps lead onto train roofs. 💖 in a row build a combo. 🔥 = dare for your partner.',
         soloHelp: 'Top half: 🟡 · bottom half: 🔴. In your half: swipe ←/→ lanes, tap/↑ jump, ↓ slide.',
         world(rand) {
@@ -137,8 +142,8 @@
           const line = (l, z0, n, gap, y, on) => { for (let i = 0; i < n; i++) hearts.push({ l, z: z0 + i * gap, y, on }); };
           const pickPU = () => { const r = rand(); return r < 0.3 ? 'mag' : r < 0.55 ? 'sh' : r < 0.8 ? 'x2' : 'jet'; };
           let z = 34;
-          for (let i = 0; z < 3400; i++) {
-            const gap = 14 + rand() * 8 - Math.min(5, i * 0.04);
+          for (let i = 0; z < courseEnd; i++) {
+            const gap = 14 + rand() * 8 - Math.min(5, i * 0.04) - (challenge ? 3 : 0);
             const r = rand(), free = Math.floor(rand() * 3);
             let adv = gap;
             if (i < 2 || r < 0.38) { // barrier row: low hurdles (jump) and overhead bars (slide)
@@ -173,7 +178,7 @@
             z += adv;
           }
           // sky trail: only collectable while flying the jetpack
-          for (let zz = 40, l = 1; zz < 3400; zz += 2.6) { if (rand() < 0.08) l = clamp(l + (rand() < 0.5 ? -1 : 1), 0, 2); sky.push({ l, z: zz }); }
+          for (let zz = 40, l = 1; zz < courseEnd; zz += 2.6) { if (rand() < 0.08) l = clamp(l + (rand() < 0.5 ? -1 : 1), 0, 2); sky.push({ l, z: zz }); }
           const byZ = (a, b) => a.z - b.z;
           obs.sort(byZ); hearts.sort(byZ); pw.sort(byZ);
           return { obs, hearts, pw, sky };
@@ -187,7 +192,7 @@
           else if (p.jet <= 0 && p.y <= p.fl + 0.03) { p.vy = 0.245; p.sl = 0; }
         },
         step(p, k, W, frame, api) {
-          p.v = (0.3 + Math.min(0.32, frame * 0.0001)) * (p.jet > 0 ? 1.15 : 1);
+          p.v = ((challenge ? 0.37 : 0.3) + Math.min(0.32, frame * 0.0001)) * (p.jet > 0 ? 1.15 : 1);
           p.z += p.v;
           const mul = p.x2 > 0 ? 2 : 1;
           p.score += p.v * 0.5 * mul;
@@ -383,29 +388,30 @@
   const mixC = (key, wt) => { let r = 0, g = 0, b = 0; for (let i = 0; i < 3; i++) { const c = BIOMES[i].c[key]; r += c[0] * wt[i]; g += c[1] * wt[i]; b += c[2] * wt[i]; } return `rgb(${r | 0},${g | 0},${b | 0})`; };
   const BL = 250, TR = 24, WB = 1.05, WR = 0.55;
   const hillRush = {
-    name: 'Hill Rush', emoji: '🏎️', desc: 'PvP hill-climb: GAS / BRAKE / NITRO through grass, desert and moon. Flip for bonus. 60 s.', rt: true,
+    name: 'Hill Rush', emoji: '🏎️', desc: 'Race over grass, dunes and moon hills. Challenge starts on the moon with tighter fuel.', rt: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const G = 0.012, { nm, other } = H();
+      const challenge = X.g.format === 'challenge';
       return race(el, X, {
-        dur: 60, aspect: 0.95, soloAspect: 1.5, crashCost: 25,
+        dur: raceDuration(X.g.format), aspect: 0.95, soloAspect: 1.5, crashCost: 25,
         help: 'Hold right = GAS, left = BRAKE, middle button = NITRO (2 per race). In the air, gas/brake tilt the car: land a full flip for +50. Don’t land on your roof!',
         soloHelp: 'Each half has its own pedals: left = BRAKE, middle = NITRO, right = GAS. 🟡 top, 🔴 bottom.',
         world(rand) {
           const amps = [], N = 6;
           for (let i = 0; i < N; i++) amps.push([rand() * 6.28, 0.6 + rand() * 1.4, 18 + rand() * 60]);
           const d1 = rand() * 6.28, m1 = rand() * 6.28, m2 = rand() * 6.28;
-          const wts = x => { const w = [0, 0, 0]; x = Math.max(0, x); const seg = Math.floor(x / BL), f = x - seg * BL; let e = f > BL - TR ? (f - BL + TR) / TR : 0; e = e * e * (3 - 2 * e); w[seg % 3] += 1 - e; w[(seg + 1) % 3] += e; return w; };
+          const wts = x => { const w = [0, 0, 0]; x = Math.max(0, x); const seg = Math.floor(x / BL), f = x - seg * BL, biome = seg + (challenge ? 2 : 0); let e = f > BL - TR ? (f - BL + TR) / TR : 0; e = e * e * (3 - 2 * e); w[biome % 3] += 1 - e; w[(biome + 1) % 3] += e; return w; };
           const osc = x => { let y = 0; const grow = Math.min(1, x / 400) * 0.8 + 0.2; for (const [ph, a, l] of amps) y += Math.sin(x / l + ph) * a * grow * (l / 30); return y; };
           const dune = x => { const s = 1 - Math.abs(Math.sin(x / 11 + d1)); return 2.4 * s * s - 0.8; };
           const moon = x => 1.6 * Math.sin(x / 19 + m1) + 1.7 * Math.pow(1 - Math.abs(Math.sin(x / 8 + m2)), 3);
           const h = x => { const [a, b, c] = wts(x); return osc(x) * (a + 0.55 * b + 0.45 * c) + b * dune(x) + c * moon(x) + Math.min(x, 1200) * 0.01; };
           const gm = x => 1 - 0.55 * wts(x)[2];
-          const cans = []; for (let x = 120; x < 5000; x += 110 + rand() * 60) cans.push(x);
+          const cans = []; for (let x = 120; x < 5000; x += (challenge ? 150 : 110) + rand() * 60) cans.push(x);
           const coins = []; for (let x = 40; x < 5000; x += 30 + rand() * 35) { const n = 5 + Math.floor(rand() * 4); for (let i = 0; i < n; i++) coins.push(x + i * 1.3); }
           return { h, gm, wts, cans, coins };
         },
-        player: () => ({ x: 4, y: 0, vx: 0, vy: 0, a: 0, va: 0, v: 0, ground: true, gas: 0, brake: 0, score: 0, crashes: 0, inv: 0, fuel: 100, check: 4, cp: 150, got: {}, dist: 0, bonus: 0, coins: 0, nit: 2, nb: 0, nx: [], rot: 0, air: 0, ba: 0, bav: 0, bo: 0, bov: 0, py: 0, pdy: 0, bi: 0 }),
+        player: () => ({ x: 4, y: 0, vx: 0, vy: 0, a: 0, va: 0, v: 0, ground: true, gas: 0, brake: 0, score: 0, crashes: 0, inv: 0, fuel: challenge ? 65 : 100, check: 4, cp: 150, got: {}, dist: 0, bonus: 0, coins: 0, nit: 2, nb: 0, nx: [], rot: 0, air: 0, ba: 0, bav: 0, bo: 0, bov: 0, py: 0, pdy: 0, bi: 0 }),
         input(p, kind, e) {
           const mid = e.x > e.w * 0.36 && e.x < e.w * 0.64;
           if (kind === 'down') {

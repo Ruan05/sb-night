@@ -19,9 +19,9 @@
   };
   const WK = Object.keys(WP), isW = w => WK.includes(w);
   const NAMES = ['Sir Wiggles', 'Captain Tease', 'Lil Squirm', 'Saucy Noodle', 'Wriggly Bits', 'Mr Wobble', 'Slinky Minx', 'Hot Noodle', 'Booty Worm', 'Nibbles', 'Spicy Spaghetti', 'Lady Slither'];
-  function wTerrain(rand) {
+  function wTerrain(rand, challenge) {
     const ph = [rand() * 6, rand() * 6, rand() * 6], t = [];
-    for (let i = 0; i < WN; i++) { const x = i / WN; t.push(0.55 + Math.sin(x * 6 + ph[0]) * 0.1 + Math.sin(x * 13 + ph[1]) * 0.05 + Math.sin(x * 29 + ph[2]) * 0.02 + (x < 0.04 || x > 0.96 ? 0.3 : 0)); }
+    for (let i = 0; i < WN; i++) { const x = i / WN; t.push(0.55 + (challenge ? Math.sin(x * 25) * 0.08 : 0) + Math.sin(x * 6 + ph[0]) * 0.1 + Math.sin(x * 13 + ph[1]) * 0.05 + Math.sin(x * 29 + ph[2]) * 0.02 + (x < 0.04 || x > 0.96 ? 0.3 : 0)); }
     return t;
   }
   const gAt = (T, x) => T[clamp(Math.floor(x * WN), 0, WN - 1)];
@@ -136,7 +136,7 @@
     return { frames, booms, hurt, seq: N(d.seq, 0) | 0, W: cleanW(d.W) };
   }
   const wiggle = {
-    name: 'Wiggle Wars', emoji: '🪱', desc: 'Worms-style artillery. 3 worms each, 7 weapons incl. the 💋 Love Bomb, wind, jumps. Every kill costs.', rt: true,
+    name: 'Wiggle Wars', emoji: '🪱', desc: 'Three worms, seven weapons and destructible ground. Challenge brings gusts and rising water.', rt: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { esc, nm, other, trig, rnd } = H();
@@ -159,16 +159,19 @@
       for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(nr() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
       const WNAME = { h: pool.slice(0, PER), g: pool.slice(PER, PER * 2) };
       const wname = (kk, i) => WNAME[kk][i] || 'Worm';
+      const quick = X.g.format === 'quick', challenge = X.g.format === 'challenge';
+      const windRange = challenge ? 40 : 20;
       let W = null;
       if (X.isHost) {
         const rand = mulberry(N(X.g.seed, 1));
-        const t = wTerrain(rand);
-        const spots = [0.1, 0.23, 0.36, 0.49, 0.62, 0.75, 0.88].map(x => x + (rand() - 0.5) * 0.04).sort(() => rand() - 0.5);
-        const mk = x => ({ x: r4(x), y: r4(gAt(t, x)), hp: 100, alive: true });
+        const t = wTerrain(rand, challenge);
+        const spots = [0.12, 0.26, 0.42, 0.58, 0.74, 0.88].map(x => x + (rand() - 0.5) * 0.04);
+        if (rand() < 0.5) spots.reverse();
+        const mk = x => ({ x: r4(x), y: r4(gAt(t, x)), hp: quick ? 65 : 100, alive: true });
         const ammo = {}; for (const kk of KK) { ammo[kk] = {}; for (const w of WK) ammo[kk][w] = WP[w].n; }
-        W = { t: t.map(r4), worms: { h: spots.slice(0, 3).map(mk), g: spots.slice(3, 6).map(mk) }, ammo, turn: X.g.turn === 'g' ? 'g' : 'h', wi: { h: 0, g: 0 }, wind: Math.round((rand() - 0.5) * 20), wpn: 'baz', steps: 0, sg: 0, msg: 'Drag back from anywhere to aim, release to fire.', wat: WAT, shots: 0, sd: 0, seq: 0, fb: 0, lws: { h: 0, g: 0 } }; W.ro = { h: -1, g: -1 }; W.ro[W.turn] = 0;
+        W = { t: t.map(r4), worms: { h: [spots[0], spots[2], spots[4]].map(mk), g: [spots[1], spots[3], spots[5]].map(mk) }, ammo, turn: X.g.turn === 'g' ? 'g' : 'h', wi: { h: 0, g: 0 }, wind: Math.round((rand() - 0.5) * windRange), wpn: 'baz', steps: 0, sg: 0, msg: 'Drag back from anywhere to aim, release to fire.', wat: WAT, shots: 0, sd: 0, seq: 0, fb: 0, lws: { h: 0, g: 0 } }; W.ro = { h: -1, g: -1 }; W.ro[W.turn] = 0;
       }
-      const TURN = 30000;
+      const TURN = quick ? 18000 : 30000;
       let anim = null, pend = null, aim = null, over = false, dl = Date.now() + TURN, pz = 0, shake = 0, parts = [], floats = [];
       const wat = () => (W ? N(W.wat, WAT) : WAT);
       const tleft = () => Math.max(0, Math.ceil((dl - (pz || Date.now())) / 1000));
@@ -195,7 +198,7 @@
         if (!al.length) return;
         W.ro = W.ro || { h: -1, g: -1 }; // each side cycles through its living worms
         const nx = al.find(i => i > W.ro[k]); W.wi[k] = nx != null ? nx : al[0]; W.ro[k] = W.wi[k];
-        W.turn = k; W.steps = 0; W.sg = 0; W.wind = Math.round((rnd(1000) / 1000 - 0.5) * 20); dl = Date.now() + TURN;
+        W.turn = k; W.steps = 0; W.sg = 0; W.wind = Math.round((rnd(1000) / 1000 - 0.5) * windRange); dl = Date.now() + TURN;
         if (ammoOf(k, W.wpn) === 0 || WP[W.wpn].tap) W.wpn = 'baz';
       }
       // Worm deaths/drownings and the XXX twists (host only).
@@ -255,7 +258,7 @@
         const deaths = sim.deaths.slice();
         if (endTurn) {
           W.shots = (W.shots | 0) + 1;
-          if (W.shots > 10) { // sudden death: the water rises every shot
+          if (W.shots > (quick ? 5 : challenge ? 7 : 10)) { // sudden death: the water rises every shot
             W.wat = Math.max(0.2, wat() - 0.02);
             if (!W.sd) { W.sd = 1; X.event('🌊 Sudden death — the water is rising!'); }
             for (const kk of KK) W.worms[kk].forEach((w, i) => { if (w.alive && w.y >= W.wat) { w.alive = false; w.hp = 0; deaths.push([kk, i, 'd']); } });

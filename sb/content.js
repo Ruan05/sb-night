@@ -163,7 +163,7 @@ window.DECK = {
       c('Your hand stays between {P}’s legs for the next 2 rounds.', [], 0, '{M}’s hand between {P}’s legs ✋', 2),
     ],
     [
-      c('Go down on {P} until they say stop.', ['oral'], 120),
+      c('If you both want to, go down on {P} for up to two minutes.', ['oral'], 120),
       c('69 for the timer. First to break owes the other a finish later.', ['oral'], 60),
       c('{P} picks a position. Have sex in it until the timer ends.', [], 90),
       c('Edge {P}: bring them close twice, stopping both times.', [], 120),
@@ -388,7 +388,7 @@ window.DECK = {
       c('Use your mouth on {M} while they answer the next truth.', ['oral'], 0, '{P}’s mouth on {M} next round 👅', 1),
     ],
     [
-      c('Go down on {M} until they say stop.', ['oral'], 120),
+      c('If you both want to, go down on {M} for up to two minutes.', ['oral'], 120),
       c('Make {M} finish any way they ask.', [], 0),
       c('69 with {M} for the timer.', ['oral'], 90),
       c('{M} picks the position. You do all the work for the timer.', [], 90),

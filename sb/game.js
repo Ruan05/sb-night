@@ -14,7 +14,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const other = k => (k === 'h' ? 'g' : 'h');
   const clone = o => JSON.parse(JSON.stringify(o));
-  const NONIDEMPOTENT = ['go', 'done', 'pass', 'swap', 'cool', 'cuddle', 'again', 'more', 'choose', 'double'];
+  const NONIDEMPOTENT = ['go', 'done', 'pass', 'swap', 'cool', 'cuddle', 'again', 'more', 'choose', 'double', 'skip'];
 
   let S = null, me = 'h', mode = null, bus = null, skew = 0, net = 'offline';
   let lastHolder = null, draft = { ceil: TOP, nos: [] }, joinTimer = null;
@@ -23,7 +23,10 @@
 
   // ---------- state ----------
   const newPlayer = () => ({ name: '', ready: false, ceil: TOP, nos: [], sex: null });
-  const setsFor = len => (len === 2 ? 5 : 6);
+  const setsFor = len => len === 2 ? 5 : 6;
+  const LENGTHS = [[2, 'Quickie'], [3, 'Full'], [5, 'Extended']];
+  const lengthOptions = () => `<p class="lbl">Rounds per set after warm-up</p><div class="seg">${LENGTHS.map(([n, label]) =>
+    `<button class="chip ${S.len === n ? 'sel' : ''}" data-a="len" data-len="${n}">${label} · ${n}</button>`).join('')}</div>`;
   function freshState(len) {
     return {
       v: 1, phase: 'lobby', len: len || 3, sets: setsFor(len), set: 0, lvl: 0, cap: TOP,
@@ -127,7 +130,10 @@
     const n = S.set === 0 ? 1 : S.len;
     S.plan = shuffle(TYPES).slice(0, n);
     if (S.set > 0 && !S.plan.some(x => x === 'dare' || x === 'dice' || x === 'send')) S.plan[n - 1] = 'dare';
-    if (S.lvl >= 1 && S.matches.length && rnd(2)) S.plan[n - 1] = 'yes';
+    if (S.lvl >= 1 && S.matches.length && rnd(2)) {
+      const extra = S.plan.findIndex(type => type === 'truth' || type === 'wyr');
+      if (extra >= 0) S.plan[extra] = 'yes';
+    }
     S.round = 0; S.card = null; S.heat = null; S.splash = splash || 'new';
     S.phase = 'set';
   }
@@ -164,15 +170,19 @@
       case 'setup':
         if (S.phase !== 'setup' || P.ready) return;
         P.name = String(a.name || '').trim().slice(0, 20) || (from === 'h' ? 'Player 1' : 'Player 2');
-        P.ceil = Math.max(1, Math.min(TOP, a.ceil | 0));
+        P.ceil = Math.max(0, Math.min(TOP, a.ceil | 0));
         P.sex = a.sex === 'm' || a.sex === 'f' ? a.sex : null;
-        P.nos = (a.nos || []).filter(x => TAGS.some(t => t[0] === x)); P.ready = true;
+        P.nos = (Array.isArray(a.nos) ? a.nos : []).filter(x => TAGS.some(t => t[0] === x));
+        if (a.media !== true && !P.nos.includes('photos')) P.nos.push('photos');
+        P.ready = true;
         if (S.players.h.ready && S.players.g.ready) {
           S.cap = Math.min(S.players.h.ceil, S.players.g.ceil);
           S.turn = rnd(2) ? 'h' : 'g'; S.set = 0; S.lvl = 0; startSet('new');
         }
         break;
-      case 'len': if (S.phase === 'lobby' || S.phase === 'setup') { S.len = a.len === 2 ? 2 : 3; S.sets = setsFor(S.len); } break;
+      case 'len':
+        if (from !== 'h' || !['lobby', 'setup'].includes(S.phase) || !LENGTHS.some(([n]) => n === a.len)) return;
+        S.len = a.len; S.sets = setsFor(S.len); break;
       case 'go':
         if (S.paused) return;
         if (S.phase === 'set') {
@@ -218,25 +228,28 @@
         const d = 1 + rnd(6), p = 1 + rnd(6);
         const msg = `🎲 ${nm(doer)} ${d} vs ${nm(other(doer))} ${p}`;
         if (d > p) { S.score += 1; nextRound(); S.notice = `${msg} — ${nm(doer)} wins and skips that one! 😅`; break; }
-        const L2 = Math.min(S.cap, S.lvl + 1);
+        const L2 = S.lvl;
         dealCard('dare', L2, doer);
         const n = S.card;
         n.dbl = 1; n.roll = [d, p];
         if (n.sec) n.sec *= 2;
         if (n.rule) n.rule.n *= 2;
-        S.notice = `${msg} — lost! ${L2 > S.lvl ? LEVELS[L2].name + ' card' : 'Max-heat card'}, double time 😈`;
+        S.notice = `${msg} — lost! ${LEVELS[L2].name} card, double time 😈`;
         break;
       }
+      case 'skip':
+        if (S.phase !== 'round' || !c) return;
+        S.paused = false; nextRound(); break;
       case 'pass':
         if (S.phase !== 'round' || !c || c.type === 'wyr' || from !== doer) return;
         if (c.type === 'send' && c.chosen && !c.dbl) { c.chosen = null; c.choices = sendChoices(S.lvl, c.turn); S.timer = null; S.notice = 'Card swapped ✨'; break; }
         dealCard(c.type === 'send' && c.dbl ? 'dare' : c.type, null, c.dbl ? doer : null); S.notice = 'Card swapped ✨'; break;
       case 'heat':
         if (S.phase !== 'heat' || S.heat[from] != null) return;
-        S.heat[from] = a.val === 'up' ? 'up' : 'stay';
+        S.heat[from] = a.val === 'max' ? 'max' : a.val === 'up' ? 'up' : 'stay';
         if (S.heat.h && S.heat.g) {
-          const up = S.heat.h === 'up' && S.heat.g === 'up';
-          if (up) S.lvl = Math.min(S.cap, S.lvl + 1);
+          const up = !Object.values(S.heat).includes('stay');
+          if (up) S.lvl = S.heat.h === 'max' && S.heat.g === 'max' ? S.cap : Math.min(S.cap, S.lvl + 1);
           startSet(up ? 'up' : 'stay');
         }
         break;
@@ -397,9 +410,7 @@
       <button class="btn" data-local="share">Share link 💌</button>
       <button class="btn ghost" data-local="copy">Copy link</button>
       <p class="muted" id="netmsg">${netText()}</p>
-      <p class="lbl">Game length</p>
-      <div class="seg"><button class="chip ${S.len === 2 ? 'sel' : ''}" data-a="len" data-len="2">Quickie · ~15 min</button>
-        <button class="chip ${S.len === 3 ? 'sel' : ''}" data-a="len" data-len="3">Full · ~30 min</button></div>
+      ${lengthOptions()}
     </div>`);
   }
 
@@ -413,10 +424,13 @@
       <label class="lbl" for="nm">Your name</label><input id="nm" maxlength="20" autocomplete="off" autocapitalize="words" value="${esc(draft.name || '')}" placeholder="Your name">
       <p class="fine">Pick he/she on both phones to unlock the explicit him-and-her cards from Hot up.</p>
       <p class="lbl">How hot can it get tonight?</p>
-      <div class="seg">${LEVELS.map((_, i) => i).slice(1).map(i => `<button class="chip ${draft.ceil === i ? 'sel' : ''}" data-local="ceil" data-v="${i}">${LEVELS[i].emoji} ${LEVELS[i].name}</button>`).join('')}</div>
+      <div class="seg">${LEVELS.map((_, i) => i).map(i => `<button class="chip ${draft.ceil === i ? 'sel' : ''}" data-local="ceil" data-v="${i}">${LEVELS[i].emoji} ${LEVELS[i].name}</button>`).join('')}</div>
       <p class="lbl">Off the table tonight <span class="muted">(tap to exclude)</span></p>
       <div class="tags">${TAGS.map(([k, label]) => `<button class="chip ${draft.nos.includes(k) ? 'no' : ''}" data-local="no" data-v="${k}">${draft.nos.includes(k) ? '🚫 ' : ''}${esc(label)}</button>`).join('')}</div>
-      ${mode === 'solo' && me === 'h' ? `<p class="lbl">Game length</p><div class="seg"><button class="chip ${S.len === 2 ? 'sel' : ''}" data-a="len" data-len="2">Quickie</button><button class="chip ${S.len === 3 ? 'sel' : ''}" data-a="len" data-len="3">Full</button></div>` : ''}
+      <p class="lbl">Optional media prompts</p>
+      <button class="chip ${draft.media ? 'sel' : ''}" data-local="media" aria-pressed="${!!draft.media}">Allow photo, video and message prompts</button>
+      <p class="fine">Both players must opt in. Use your own camera or messaging app only if you both agree in the moment.</p>
+      ${mode === 'solo' && me === 'h' ? lengthOptions() : ''}
       <button class="btn" data-local="ready">I’m ready</button>
       <p class="fine">Heat only goes up when you <b>both</b> secretly vote for it. You can pause, swap any card or cool down at any time.</p>
     </div>`);
@@ -457,6 +471,7 @@
     shell(`<div class="center"><p class="kicker">Secret vote</p><div class="big">🌡️</div><h2>Turn up the heat?</h2>
       <p class="muted">Next up would be <b>${LEVELS[Math.min(TOP, S.lvl + 1)].name} ${LEVELS[Math.min(TOP, S.lvl + 1)].emoji}</b>. If either of you says stay, you stay — anonymously.</p>
       <button class="btn" data-a="heat" data-val="up">Hotter 🔥</button>
+      <button class="btn ghost" data-a="heat" data-val="max">Jump to shared max if we both pick it</button>
       <button class="btn ghost" data-a="heat" data-val="stay">Stay here a bit 🕯️</button></div>`);
   }
 
@@ -473,9 +488,10 @@
     const doer = c.type === 'send' && c.chosen ? other(t) : t;
     const head = `<p class="kicker">${LEVELS[c.lvl].emoji} ${LABEL[c.type]}${c.type === 'wild' ? ' 🃏' : ` · ${S.round} of ${S.plan.length}`}${c.dbl ? ' · double time' : ''}</p>${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}`;
     const mine = mode === 'solo' || me === doer;
+    const skip = '<button class="btn link" data-a="skip">Skip round</button>';
     const passBtn = mine ? `<button class="btn link" data-a="pass" data-as="${doer}">Swap card ↻</button>` : '';
     const canDouble = (c.type === 'dare' || (c.type === 'send' && c.chosen)) && !c.dbl && !S.timer;
-    const dblBtn = canDouble && mine ? `<button class="btn ghost dbl" data-a="double" data-as="${doer}">🎲 Double or nothing</button><p class="fine dblhint">Roll against ${esc(nm(other(doer)))}: win and skip it, lose and get a hotter card for double time.</p>` : '';
+    const dblBtn = canDouble && mine ? `<button class="btn ghost dbl" data-a="double" data-as="${doer}">🎲 Double or nothing</button><p class="fine dblhint">Roll against ${esc(nm(other(doer)))}: win and skip it, lose and draw a card at this heat for double time.</p>` : '';
     const rule = c.type === 'send' ? c.chosen && c.chosen.rule : c.rule;
     const ruleHtml = rule ? `<p class="rulenote">📌 House rule for ${rule.n | 0} round${rule.n > 1 ? 's' : ''}: ${esc(rule.t)}</p>` : '';
     if (c.type === 'wyr') {
@@ -485,15 +501,15 @@
           <div class="reveal"><div class="flip"><b>${esc(nm('h'))}</b><span>${esc(c.opts[c.picks.h])}</span></div><div class="flip"><b>${esc(nm('g'))}</b><span>${esc(c.opts[c.picks.g])}</span></div></div>
           <p class="muted">${same ? 'Great minds… now prove it.' : 'Make your case — the most convincing argument wins a kiss.'}</p><button class="btn" data-a="go">Next</button></div>`, 'pop');
       }
-      if (c.picks[me] != null) return shell(`<div class="center">${head}<div class="spin"></div><h2>Locked in 🔒</h2><p class="muted">Revealing when ${esc(nm(other(me)))} picks…</p></div>`);
+      if (c.picks[me] != null) return shell(`<div class="center">${head}<div class="spin"></div><h2>Locked in 🔒</h2><p class="muted">Revealing when ${esc(nm(other(me)))} picks…</p>${skip}</div>`);
       return shell(`<div class="center">${head}<h2>Would you rather…</h2>
         <button class="opt" data-a="pick" data-val="0">${esc(c.opts[0])}</button><p class="or">or</p>
-        <button class="opt" data-a="pick" data-val="1">${esc(c.opts[1])}</button><p class="muted">Secret until you both pick.</p></div>`);
+        <button class="opt" data-a="pick" data-val="1">${esc(c.opts[1])}</button><p class="muted">Secret until you both pick.</p>${skip}</div>`);
     }
     if (c.type === 'send' && !c.chosen) {
-      if (me !== t) return shell(`<div class="center">${head}<div class="big">😈</div><h2>${esc(nm(t))} is picking a dare for you…</h2><p class="muted">Brace yourself.</p></div>`);
+      if (me !== t) return shell(`<div class="center">${head}<div class="big">😈</div><h2>${esc(nm(t))} is picking a dare for you…</h2>${skip}</div>`);
       return shell(`<div class="center">${head}<h2>Pick a dare for ${esc(nm(other(t)))}</h2><p class="muted">They’ll never see the other two.</p>
-        ${c.choices.map((x, i) => `<button class="opt" data-a="choose" data-i="${i}">${esc(x.t)}</button>`).join('')}</div>`);
+        ${c.choices.map((x, i) => `<button class="opt" data-a="choose" data-i="${i}">${esc(x.t)}</button>`).join('')}${skip}</div>`);
     }
     let title, body;
     if (c.type === 'truth') { title = `${esc(nm(t))}, tell the truth`; body = esc(c.text); }
@@ -503,7 +519,7 @@
     else if (c.type === 'dice') { title = `${esc(nm(t))} rolled 🎲`; body = `<span class="dice"><i>${esc(c.act)}</i><i>${esc(c.place)}</i><i>${c.sec}s</i></span>${esc(c.text)}`; }
     else { title = `${esc(nm(doer))}, ${esc(nm(t))} picked this for you`; body = esc(c.chosen.t); }
     shell(`<div class="center">${head}<h2>${title}</h2><div class="card${c.type === 'wild' ? ' wildcard' : ''}">${body}</div>${ruleHtml}${timerHtml(c)}
-      <button class="btn" data-a="done">${c.type === 'truth' ? 'Answered ✓' : 'Done ✓'}</button>${dblBtn}${passBtn}</div>`, 'pop');
+      <button class="btn" data-a="done">${c.type === 'truth' ? 'Answered ✓' : 'Done ✓'}</button>${dblBtn}${passBtn}${skip}</div>`, 'pop');
   }
 
   function final() {
@@ -651,6 +667,7 @@
       case 'who': draft.name = b.dataset.n; draft.sex = b.dataset.s; return render();
       case 'sex': draft.sex = b.dataset.s; draft.name = (document.getElementById('nm') || {}).value; return render();
       case 'ceil': draft.ceil = +b.dataset.v; draft.name = (document.getElementById('nm') || {}).value; return render();
+      case 'media': draft.media = !draft.media; return render();
       case 'no': {
         const v = b.dataset.v; draft.name = (document.getElementById('nm') || {}).value;
         draft.nos = draft.nos.includes(v) ? draft.nos.filter(x => x !== v) : draft.nos.concat(v); return render();
@@ -658,7 +675,7 @@
       case 'ready': {
         const el = document.getElementById('nm'); const name = (el.value || '').trim();
         if (!name) { el.focus(); flash('Add your name first'); return; }
-        doAct({ a: 'setup', name, sex: draft.sex, ceil: draft.ceil, nos: draft.nos, as: me });
+        doAct({ a: 'setup', name, sex: draft.sex, ceil: draft.ceil, nos: draft.nos, media: draft.media, as: me });
         draft = { ceil: TOP, nos: [] };
         return;
       }
