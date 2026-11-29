@@ -19,7 +19,7 @@ async function setup(p,url,quiet=false){
 }
 async function win(p){
  await p.evaluate(()=>{
-  const S=__hm.S;
+  const S=__hm.S; S.streak=null;
   __hm.doAct({a:'start',id:'ttt',as:S.chooser});
   if(S.phase==='rules')for(const as of ['h','g'])__hm.doAct({a:'ruleOk',val:'keep',as,deal:S.ruleOk.id});
   for(const i of (S.g.turn==='h'?[0,3,1,4,2]:[0,3,1,4,8,5]))__hm.doAct({a:'mv',i,as:S.g.turn});

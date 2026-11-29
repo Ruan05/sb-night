@@ -108,7 +108,11 @@
   }
 
   const SWAP_LIMIT = 3;
-  const swapsLeft = round => Math.max(0, SWAP_LIMIT - (Number.isInteger(round?.swapsUsed) ? Math.max(0,round.swapsUsed) : 0));
+  const swapsLeft = round => {
+    const limit = round?.swapLimit === 1 ? 1 : SWAP_LIMIT;
+    const used = Number.isInteger(round?.swapsUsed) ? Math.max(0, round.swapsUsed) : 0;
+    return Math.max(0, limit - used);
+  };
   const swapLabel = (round, label) => swapsLeft(round) ? `${label} · ${swapsLeft(round)} left` : 'No swaps left';
   window.HMCards = { heatReady, heatReadout, takeHeatRule, swapsLeft, swapLabel, KINDS, norm, draw, softer, isMedia, hash, migratePlayer, hiddenTags, defaultOff, SCHEMA: 6 };
 })();

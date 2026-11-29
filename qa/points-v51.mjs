@@ -20,7 +20,7 @@ async function setup(p, url, exclude=[]){
 }
 async function win(p){
  await p.evaluate(()=>{
-  const S=__hm.S;
+  const S=__hm.S; S.streak=null;
   __hm.doAct({a:'start',id:'ttt',as:S.chooser});
   // v6: carried rules are re-confirmed by both players before the next match starts.
   if(S.phase==='rules'){__hm.doAct({a:'ruleOk',val:'keep',as:'h',deal:S.ruleOk.id});__hm.doAct({a:'ruleOk',val:'keep',as:'g',deal:S.ruleOk.id});}

@@ -26,7 +26,7 @@ async function soloSetup(p, url, names = ['Ruan', 'Anna']) {
   for (const n of names) { await p.locator('[data-local=holder]').waitFor(); await hand(p); await p.locator('#nm').fill(n); await p.locator('[data-local=ready]').click(); }
 }
 const winTtt = p => ev(p, () => {
-  const S = __hm.S;
+  const S = __hm.S; S.streak = null;
   __hm.doAct({ a: 'start', id: 'ttt', as: S.chooser });
   if (S.phase === 'rules') return 'rules';
   for (const i of (S.g.turn === 'h' ? [0, 3, 1, 4, 2] : [0, 3, 1, 4, 8, 5])) __hm.doAct({ a: 'mv', i, as: S.g.turn });

@@ -355,7 +355,7 @@
   const requests = () => Object.keys(SPECIAL).filter(kind => (!byMedia(kind) || mediaReady(kind)) && (kind !== 'request' || window.HM_REQUESTS?.[S.lvl]?.length)
     && (kind !== 'pose' || (S.lvl >= CROWN - 1 && window.PoseCards && Number.isInteger(PoseCards.pick(() => 0, null, COUPLE)))));
   const PHOTO_POSE = p => p.kind !== 'couple' && !(p.tags || []).some(t => t !== 'photos' && t !== 'photo' && nos().has(t));
-  const poseReady = F => !!(F && !F.tie && !F.request && !F.rewardBy && !S.timer && !neutral()
+  const poseReady = F => !!(F && !F.tie && F.swapLimit !== 1 && !F.request && !F.rewardBy && !S.timer && !neutral()
     && (F.lv ?? S.lvl) >= 2 && mediaReady('photo') && !nos().has('strip')
     && S.players[F.for]?.name?.trim().toLowerCase() === 'anna'
     && S.players[F.by]?.name?.trim().toLowerCase() === 'ruan'
@@ -391,6 +391,20 @@
     let out = pick('ff' + L + (sx || '') + (filt ? ':' + pool : ''), list, (n || 3) + 2).filter(x => !seen.has(x.t) && seen.add(x.t)).slice(0, n || 3);
     return out.map(x => dealt(x, loser, { sec: x.r && !x.sec ? 0 : secs(x.sec, L), night: /(?:rest of the night|all night)/i.test(x.t) }));
   }
+  function addStreakChoices(loser, choices) {
+    const seen = new Set(choices.map(card => card.t));
+    const levels = shuffle(LEVELS.map((_, level) => level).filter(level => level !== S.lvl));
+    const extras = [];
+    for (const level of levels.concat(levels, levels)) {
+      const [card] = dealForfeit(loser, level, 1, option => !seen.has(fill(option.t, loser)), 'streak');
+      if (!card) continue;
+      extras.push({ ...card, streakLevel: level });
+      seen.add(card.t);
+      if (extras.length === 3) break;
+    }
+    return choices.concat(extras);
+  }
+
   function specialCard(F) {
     const kind = F.kind, level = F.lv ?? S.lvl;
     if (kind === 'mix') {
@@ -436,13 +450,15 @@
   }
   function redeal(F) {
     if (Object.hasOwn(SPECIAL, F.kind)) return specialCard(F) || F.chosen;
-    const [c] = dealForfeit(F.for, F.lv);
+    const different = x => fill(x.t, F.for) !== F.chosen.t;
+    const [c] = F.swapLimit === 1 ? dealForfeit(F.for, F.lv, 1, different, 'streak-swap') : dealForfeit(F.for, F.lv);
+    if (c && F.chosen.streakLevel != null) c.streakLevel = F.chosen.streakLevel;
     if (c && F.dbl) { c.t = '⚡ DOUBLE: ' + c.t; c.sec = c.sec ? c.sec * 2 : 0; }
     return c || F.chosen;
   }
   // Every newly dealt card gets a deal id. Confirmations, the softer toggle and rule activation are keyed
   // to it, so a stale tap, a replayed message or a reload can never confirm or activate a different card.
-  const needsBoth = (F, c) => !!c && (c.both === true || !!F.tie);
+  const needsBoth = (F, c) => !!c && (c.both === true || !!F.tie || F.swapLimit === 1);
   function setChosen(F, card) {
     F.chosen = card || null; F.soft = false; F.deal = token().slice(0, 10);
     F.ok = needsBoth(F, card) ? { h: false, g: false } : null;
@@ -450,8 +466,12 @@
     return F;
   }
   const spendSwap = F => { F.swapsUsed = (F.swapsUsed || 0) + 1; };
+  const canSwap = (F, actor) => F.swapLimit === 1
+    ? actor === F.for && !F.ok?.[F.for]
+    : F.tie || actor === F.for || S.paused;
   function swapButton(F, cls = 'link', actor = '') {
-    return `<button class="btn ${cls}" data-a="swap" ${actor ? `data-as="${actor}"` : ''} ${HMCards.swapsLeft(F) ? '' : 'disabled'}>${HMCards.swapLabel(F, 'Swap forfeit')}</button>`;
+    const label = F.swapLimit === 1 ? 'Random swap' : 'Swap forfeit';
+    return `<button class="btn ${cls}" data-a="swap" ${actor ? `data-as="${actor}"` : ''} ${HMCards.swapsLeft(F) ? '' : 'disabled'}>${HMCards.swapLabel(F, label)}</button>`;
   }
   const consented = F => !F?.ok || (F.ok.h && F.ok.g);
   function activeRules() { return (S.rules || []).filter(r => r && r.t); }
@@ -497,9 +517,13 @@
       const L = other(w);
       S.streak = S.streak && S.streak.k === w ? { k: w, n: S.streak.n + 1 } : { k: w, n: 1 };
       const hat = S.streak.n >= 3 && S.streak.n % 3 === 0;
-      S.forfeit = { by: w, for: L, choices: dealForfeit(L, null, hat ? 6 : 4), chosen: null, hat, lv: null, bonus: S.g.bonus?.who === L ? S.g.bonus : null, };
+      const baseChoices = dealForfeit(L, S.lvl, 4);
+      const choices = hat ? addStreakChoices(L, baseChoices) : baseChoices;
+      S.forfeit = { by: w, for: L, choices, chosen: null, hat, lv: null, bonus: S.g.bonus?.who === L ? S.g.bonus : null };
+      if (hat) S.forfeit.swapLimit = 1;
       S.chooser = L;
-      S.notice = hat ? `🎩 HAT-TRICK! ${nm(w)} won 3 in a row — six forfeits to choose from.`
+      const added = choices.length - baseChoices.length;
+      S.notice = hat ? `🎩 Hat trick! ${nm(w)} won ${S.streak.n} in a row. ${added ? added + ' bonus choices from other heat levels.' : 'One random swap for the losing player.'}`
         : S.streak.n === 2 ? `🔥 ${nm(w)} has two wins in a row.` : '';
       if (S.streak.n >= 2 && !S.players[L].mercy) { S.players[L].mercyNext = 1; S.notice += (S.notice ? ' ' : '') + `🛡️ ${nm(L)} earns a Mercy shield for next time.`; }
     }
@@ -603,7 +627,7 @@
         if (S.phase !== 'play' || !S.paused) return;
         S.g = null; S.gameId = null; S.timer = null; S.paused = false; S.phase = 'menu'; break;
       case 'bonus':
-        if (S.phase !== 'result' || !F?.bonus || F.dbl || F.request || from !== F.by) return;
+        if (S.phase !== 'result' || !F?.bonus || F.swapLimit === 1 || F.dbl || F.request || from !== F.by) return;
         if (F.bonus.tag && (S.lvl < 2 || nos().has(F.bonus.tag))) return;
         F.request = { kind: 'bonus', level: S.lvl };
         break;
@@ -630,7 +654,7 @@
         }
         break;
       case 'maxdare': {
-        if (S.paused || S.phase !== 'result' || !F || F.tie || from !== F.by || F.request || F.dbl) return;
+        if (S.paused || S.phase !== 'result' || !F || F.tie || F.swapLimit === 1 || from !== F.by || F.request || F.dbl) return;
         const kind = a.val;
         if (!requests().includes(kind)) return;
         F.request = { kind, level: S.lvl };
@@ -659,14 +683,14 @@
         break;
       }
       case 'skip':
-        if (!F || !['result', 'forfeit'].includes(S.phase)) return;
+        if (!F || !['result', 'forfeit'].includes(S.phase) || (F.swapLimit === 1 && !S.paused)) return;
         leaveForfeit(); S.notice = 'Forfeit skipped. Ready for the next game?'; break;
       case 'mercy':
-        if (S.phase !== 'result' || !F || F.tie || from !== F.for || F.chosen || F.request || F.dbl || !S.players[from].mercy) return;
+        if (S.phase !== 'result' || !F || F.tie || F.swapLimit === 1 || from !== F.for || F.chosen || F.request || F.dbl || !S.players[from].mercy) return;
         S.players[from].mercy = 0; leaveForfeit(); S.notice = `🛡️ ${nm(from)} used the Mercy shield.`;
         break;
       case 'double':
-        if (S.phase !== 'result' || !F || F.tie || from !== F.for || F.chosen || F.request || F.dbl) return;
+        if (S.phase !== 'result' || !F || F.tie || F.swapLimit === 1 || from !== F.for || F.chosen || F.request || F.dbl) return;
         S.phase = 'dice'; S.dd = { h: null, g: null, rolls: 0 }; S.notice = ''; break;
       case 'roll':
         if (S.phase !== 'dice' || S.dd[from] != null) return;
@@ -685,15 +709,20 @@
           }
         }
         break;
-      case 'choose':
-        if (S.phase !== 'result' || !F || F.tie || from !== F.by || F.chosen || F.request || !F.choices?.[a.i | 0]) return;
-        setChosen(F, F.choices[a.i | 0]); F.choices = null; S.phase = 'forfeit'; break;
+      case 'choose': {
+        const card = F?.choices?.[a.i | 0];
+        if (S.phase !== 'result' || !F || F.tie || from !== F.by || F.chosen || F.request || !card) return;
+        F.lv = card.streakLevel ?? F.lv;
+        setChosen(F, card);
+        if (F.swapLimit === 1) F.ok[F.by] = true;
+        F.choices = null; S.phase = 'forfeit'; break;
+      }
       case 'timer': {
         const c = F && F.chosen; if (!c || S.timer || S.paused || !consented(F) || (a.deal && a.deal !== F.deal)) return;
         S.timer = { end: Date.now() + 1000 * c.sec, sec: c.sec }; break;
       }
       case 'swap': {
-        if (!F?.chosen || !['forfeit','result'].includes(S.phase) || (!F.tie && from !== F.for && !S.paused)
+        if (!F?.chosen || !['forfeit','result'].includes(S.phase) || !canSwap(F, from)
           || F.poseOffer || F.pose != null || !HMCards.swapsLeft(F)) return;
         const original = F.chosen;
         for (let i = 0; i < 8; i++) {
@@ -706,7 +735,7 @@
         break;
       }
       case 'soft':
-        if (!F?.chosen || !['forfeit', 'result'].includes(S.phase) || a.deal !== F.deal || F.pose != null) return;
+        if (!F?.chosen || !['forfeit', 'result'].includes(S.phase) || a.deal !== F.deal || F.pose != null || F.swapLimit === 1) return;
         F.soft = !F.soft; S.timer = null;
         if (F.ok) F.ok = { h: false, g: false };   // a different act needs a fresh yes from both
         break;
@@ -882,7 +911,8 @@
       <button class="btn" data-a="resume">Resume</button>
       ${S.phase === 'rules' ? '' : activeRules().filter(r => !r.pending).map(r => `<button class="btn ghost end-rule" data-a="endRule" data-rid="${esc(r.id)}">End rule <small>${esc(r.t)}</small></button>`).join('')}
       ${S.forfeit && ['forfeit', 'result'].includes(S.phase) ? '<button class="btn ghost" data-a="skip">Skip forfeit</button>' : ''}
-      ${S.forfeit?.chosen && !S.forfeit.poseOffer && S.forfeit.pose == null && !S.forfeit.poseWaiting ? swapButton(S.forfeit, 'ghost') : ''}
+      ${S.forfeit?.chosen && !S.forfeit.poseOffer && S.forfeit.pose == null && !S.forfeit.poseWaiting && canSwap(S.forfeit, me)
+        ? swapButton(S.forfeit, 'ghost', S.forfeit.swapLimit === 1 ? S.forfeit.for : '') : ''}
       ${S.lvl > 0 || S.forfeit?.lv > S.lvl || S.forfeit?.request || S.rules?.length ? `<button class="btn ghost" data-a="cool">Lower the stakes</button>` : ''}
       ${S.phase === 'play' ? '<button class="btn ghost" data-a="backplay">End match and return to games</button>' : ''}
       <button class="btn ghost" data-a="cuddle">End with a cuddle</button></div></div>`;
@@ -945,7 +975,7 @@
       <p class="lbl">Stakes this night</p>
       <button class="chip ${draft.quiet ? 'sel' : ''}" data-local="quiet" aria-pressed="${!!draft.quiet}">Play without forfeits</button>
       <p class="fine">If either player chooses this, the whole night is game-only.</p>
-      <p class="fine">Start at Mild. Complete matches to unlock higher stakes together. Each forfeit round shares three swaps.</p>
+      <p class="fine">Start at Mild. Complete matches to unlock higher stakes together. Regular forfeits share three swaps. A hat trick gives the losing player one random swap.</p>
       <button class="btn" data-local="ready">I’m ready</button>
       <p class="fine">You both decide when stakes rise. Either player can skip a forfeit.</p></div>`);
   }
@@ -1016,7 +1046,8 @@
   function result() {
     const F = S.forfeit;
     const head = S.notice ? `<p class="notice">${esc(S.notice)}</p>` : '';
-    const skip = '<button class="btn link" data-a="skip">Skip forfeit</button>';
+    const streak = F.swapLimit === 1;
+    const skip = streak ? '' : '<button class="btn link" data-a="skip">Skip forfeit</button>';
     const recipient = mode === 'solo' || me === F.for;
     const offer = recipient && (mode === 'solo' || bus?.isHost ? poseReady(F) : F.poseAllowed)
       ? `<button class="btn ghost pose-trigger" data-a="poseOpen" data-as="${F.for}">Offer a nude-photo alternative</button>`
@@ -1051,31 +1082,46 @@
       const doer = F.tie ? null : F.for, c = F.chosen, media = HMCards.isMedia(c) || byMedia(F.kind);
       const text = F.soft ? HMCards.softer(c) : c.t;
       const ready = consented(F), deal = esc(F.deal || '');
-      const confirmRow = F.ok ? `<div class="consent" role="group" aria-label="Both players confirm">
+      const confirmRow = streak ? (!ready ? `<div class="consent" role="group" aria-label="Agree to the forfeit">
+          ${(mode === 'solo' ? [F.by, F.for] : [me]).filter(k => !F.ok[k]).map(k =>
+            `<button class="btn" data-a="confirm" data-deal="${deal}" data-as="${k}">${k === F.for ? 'Agree' : 'Approve redraw'}</button>`).join('')}
+          ${mode !== 'solo' && F.ok[me] ? '<p class="fine">Waiting for your partner.</p>' : ''}</div>` : '') :
+        F.ok ? `<div class="consent" role="group" aria-label="Both players confirm">
           <p class="fine">Both of you confirm before any timer or rule starts. Either of you can skip.</p>
           ${(mode === 'solo' ? ['h', 'g'] : [me]).map(k => F.ok[k]
             ? `<span class="chip sel">✓ ${esc(nm(k))} is in</span>`
             : `<button class="btn ghost" data-a="confirm" data-deal="${deal}" data-as="${k}">${mode === 'solo' ? esc(nm(k)) + ': I’m in' : 'I’m in'}</button>`).join('')}
           ${mode !== 'solo' && F.ok[me] && !F.ok[other(me)] ? `<p class="muted small">Waiting for ${esc(nm(other(me)))}…</p>` : ''}</div>` : '';
-      return shell(`<div class="center">${head}<p class="kicker">${LEVELS[F.lv ?? S.lvl].emoji} ${F.tie ? 'Tie card' : SPECIAL[F.kind]?.label || 'Forfeit'}</p>
+      return shell(`<div class="center">${head}<p class="kicker">${LEVELS[F.lv ?? S.lvl].emoji} ${c.streakLevel != null ? LEVELS[c.streakLevel].name + ' bonus forfeit' : F.tie ? 'Tie card' : SPECIAL[F.kind]?.label || 'Forfeit'}</p>
         <h2>${F.tie ? 'Both of you' : `${esc(nm(doer))}, ${esc(nm(F.by))} chose this for you`}</h2>
         ${cardMeta(F, c)}
         <div class="card ${F.soft ? 'soft' : ''}" data-card-kind="${esc(c.kind || 'dare')}">${esc(text)}</div>
         ${Number.isInteger(c.poseIdx) && window.PoseCards && !F.soft && (F.kind !== 'photo' || recipient) ? PoseCards.render(c.poseIdx) : ''}
-        <button class="btn link soft-toggle" data-a="soft" data-deal="${deal}" aria-pressed="${!!F.soft}">${F.soft ? 'Back to the original' : media ? 'No-camera version' : 'Softer version'}</button>
+        ${streak ? '' : `<button class="btn link soft-toggle" data-a="soft" data-deal="${deal}" aria-pressed="${!!F.soft}">${F.soft ? 'Back to the original' : media ? 'No-camera version' : 'Softer version'}</button>`}
         ${confirmRow}${ready ? timerHtml(c) : ''}
         ${media ? '<p class="fine">Optional. The person in the frame chooses how much shows and whether anything is kept or sent. The app never opens a camera.</p>' : ''}
-        <div class="forfeit-actions"><button class="btn" data-a="done" data-deal="${deal}" ${ready ? '' : 'disabled'}>Done ✓</button>${offer}${skip}
-        ${F.tie || mode === 'solo' || me === doer ? swapButton(F,'link',doer) : `<span class="fine">${HMCards.swapsLeft(F)} swaps left</span>`}</div></div>`, 'pop');
+        <div class="forfeit-actions">${!streak || ready ? `<button class="btn" data-a="done" data-deal="${deal}" ${ready ? '' : 'disabled'}>Done ✓</button>` : ''}${offer}${skip}
+        ${streak ? ((mode === 'solo' || me === doer) && !F.ok[doer] && HMCards.swapsLeft(F) ? swapButton(F, 'ghost', doer) : '') :
+          (F.tie || mode === 'solo' || me === doer ? swapButton(F, 'link', doer) : `<span class="fine">${HMCards.swapsLeft(F)} swaps left</span>`)}</div></div>`, 'pop');
     }
-    const mercyBtn = S.players[F.for].mercy && !F.dbl ? `<button class="btn ghost" data-a="mercy" data-as="${F.for}">🛡️ ${esc(nm(F.for))}: use Mercy shield</button>` : '';
-    const dblBtn = mercyBtn + (!F.dbl ? `<button class="btn ghost dbl" data-a="double" data-as="${F.for}">🎲 ${esc(nm(F.for))}: Double or nothing?</button><p class="fine">Dice duel. Win = no forfeit. Lose = same heat, double time.</p>` : '');
+    const mercyBtn = !streak && S.players[F.for].mercy && !F.dbl ? `<button class="btn ghost" data-a="mercy" data-as="${F.for}">🛡️ ${esc(nm(F.for))}: use Mercy shield</button>` : '';
+    const dblBtn = mercyBtn + (!F.dbl && !streak ? `<button class="btn ghost dbl" data-a="double" data-as="${F.for}">🎲 ${esc(nm(F.for))}: Double or nothing?</button><p class="fine">Dice duel. Win = no forfeit. Lose = same heat, double time.</p>` : '');
     if (mode !== 'solo' && me !== F.by) return shell(`<div class="center">${head}<div class="big">😈</div><h2>${esc(nm(F.by))} won</h2><p class="muted">…and is choosing your forfeit.</p>${offer}${dblBtn}${skip}</div>`);
     const offers = mode === 'duo' && me === 'g' ? F.special || ['mix'] : requests();
     const request = (kind, label) => `<button class="chip" data-a="maxdare" data-val="${kind}" data-as="${F.by}">${label}</button>`;
+    const options = F.choices.map((card, i) => {
+      const level = card.streakLevel;
+      const label = level == null ? '' : `<small>${LEVELS[level].emoji} ${LEVELS[level].name}</small>`;
+      return `<button class="opt" data-a="choose" data-i="${i}" data-as="${F.by}">${label}${esc(card.t)}</button>`;
+    });
+    const firstExtra = F.choices.findIndex(card => card.streakLevel != null);
     shell(`<div class="center">${head}<p class="kicker">You won 🏆${F.dbl ? ' · DOUBLE' : ''} · +3 pts</p><h2>Pick ${esc(nm(F.for))}’s forfeit</h2>
-      ${F.choices.map((x, i) => `<button class="opt" data-a="choose" data-i="${i}" data-as="${F.by}">${esc(x.t)}</button>`).join('')}
-      ${!F.dbl || offer ? `<details class="request-picker"><summary>Make a request</summary>
+      ${firstExtra === -1 ? options.join('') : `${options.slice(0, firstExtra).join('')}
+        <section class="streak-choices" aria-label="Hat-trick bonus choices">
+          <p class="kicker">Hat-trick bonus choices</p><p class="fine">Your partner can agree to your choice or ask for one random redraw.</p>
+          ${options.slice(firstExtra).join('')}
+        </section>`}
+      ${!streak && (!F.dbl || offer) ? `<details class="request-picker"><summary>Make a request</summary>
         <div class="seg">${F.dbl ? '' : request('mix','Dare') +
           (offers.includes('photo') ? request('photo','Photo with pose art') : '') +
           (offers.includes('video') ? request('video','Video') : '') +

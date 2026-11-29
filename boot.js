@@ -43,8 +43,8 @@
     document.querySelectorAll('.arcade-landing button').forEach(b => { b.disabled = true; });
     try {
       if (['host','join','resumeDuo'].includes(action)) await window.HM_SIGNAL();
-      await Promise.all(engines.slice(0,-1).map(file => add(file + '.js?v=6.3')));
-      await add('game.js?v=6.3');
+      await Promise.all(engines.slice(0,-1).map(file => add(file + '.js?v=6.4')));
+      await add('game.js?v=6.4');
       app.removeEventListener('click',begin);
       app.querySelector(`[data-local="${action}"]`)?.click();
     } catch (error) {

@@ -75,6 +75,7 @@ try {
   assert.equal((await hm(page)).level, 0);
   await page.reload();
   await click(page, '[data-local=resumeSolo]');
+  await page.waitForFunction(() => window.__hm?.S?.stakes);
   assert.equal(await page.evaluate(() => __hm.S.stakes.h), 'up');
   await move(page, { a: 'stake', val: 'stay', deal: offer, as: 'g' });
   assert.equal((await hm(page)).level, 0);
@@ -110,6 +111,7 @@ try {
   for (const expected of [2, 3, 4]) {
     for (let i = 0; i < 3 && (await hm(page)).phase === 'menu'; i++) {
       await match(page);
+      if (await page.evaluate(() => __hm.S.forfeit.swapLimit === 1)) await move(page, { a: 'pause' });
       await move(page, { a: 'skip' });
     }
     assert.equal((await hm(page)).phase, 'stakes');
@@ -185,7 +187,9 @@ try {
   const beforeRule = await sb(slow);
   await click(slow, '[data-a=setOk][data-as=h]');
   assert.equal(await slow.locator('[data-a=go]').isDisabled(), true);
-  await click(slow, '.rules-gate [data-a=endRule]');
+  await slow.getByRole('button', { name: 'Skip rule', exact: true }).click();
+  const carried = slow.getByRole('button', { name: 'End rule', exact: true });
+  while (await carried.count()) await carried.first().click();
   assert.equal(await slow.locator('[data-a=go]').isEnabled(), true);
   assert.deepEqual(await sb(slow), beforeRule);
   assert.equal(await slow.locator('.rules').count(), 0);

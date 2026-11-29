@@ -32,3 +32,21 @@
   max-height: 100dvh;
   overflow-y: auto;
 }
+
+.streak-choices {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.streak-choices p { margin: 0; }
+.streak-choices .opt small {
+  color: var(--acc);
+  display: block;
+  font-size: .72rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
