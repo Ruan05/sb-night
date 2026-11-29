@@ -126,15 +126,15 @@ DECK.dice.sec.push(30);
 window.TRIGGERS = {
   bust: ['{M} owes {P} a kiss 💋', '{M} loses one item of clothing 👀', '{M} loses one item — {P} picks it 👀', '{M}: 20 seconds of {P}’s choice, mouth only 🔥', '{M}: 30 seconds of oral for {P} 🔞'],
   bustTags: [[], ['strip'], ['strip'], ['oral'], ['oral']],
-  sunk: ['{M} owes {P} a kiss 💋', '{M} loses one item of clothing 👀', '{M} loses an item — and {P} gets 20 seconds of hands anywhere 🔥', '{M} strips one item and goes down on {P} for 15 seconds 🔥', '{M}: 30 seconds of whatever {P} wants 🔞'],
+  sunk: ['{M} owes {P} a kiss 💋', '{M} loses one item of clothing 👀', '{M} loses an item — and {P} gets 20 seconds of hands anywhere 🔥', '{M} strips one item and goes down on {P} for 15 seconds 🔥', '{M} can ask {P} what would make the next pause more memorable.'],
   sunkTags: [[], ['strip'], ['strip'], ['strip', 'oral'], []],
 };
 
-// Wild Cards: every 3rd game a random event for BOTH players.
+// Intermission prompts authored with the same category tags as forfeits.
 window.WILDS = [
-  ['Wild Card! Swap one item of clothing with each other.', 'Wild Card! 60-second make-out break — no hands below the neck.', 'Wild Card! Both whisper your favourite thing about the other.'],
-  ['Wild Card! Both lose one item of clothing.', 'Wild Card! Next game is played sitting skin-to-skin.', 'Wild Card! 90-second make-out break, hands anywhere above the waist.'],
-  ['Wild Card! Both play the next game in underwear only.', 'Wild Card! Shower break — 3 minutes together, then back to the game.', 'Wild Card! Each of you names one rule the other must follow next game.'],
-  ['Wild Card! Both naked for the next game.', 'Wild Card! 2-minute oral break — loser of a coin flip goes first.', 'Wild Card! The next game’s loser does TWO forfeits.'],
-  ['Wild Card! 3-minute sex break — position of the current leader’s choice.', 'Wild Card! 69 for 60 seconds, then back to it.', 'Wild Card! Both naked; the next game’s winner gets finished however they want.'],
+  [f('Trade the sleeve, scarf, or accessory you each wore tonight, if you both want to.', ['outfits']), f('Whisper the first detail you remember about each other.'), f('Meet in the middle for a hug timed to three slow breaths.')],
+  [f('Take turns choosing between a slow kiss, a cheek kiss, and a quiet compliment.'), f('If you both want to, take one item off for a slow kiss, then put it back or leave it off.', ['strip']), f('Choose a spot to sit closer for the next game.')],
+  [f('If you both want to, change into whatever you would wear for an after-hours rematch.', ['outfits', 'strip']), f('Choose a warm shower break together or a long slow hug.', ['strip']), f('Make each other one offer for the next break. Pick one you both like.')],
+  [f('Agree on an item each of you is happy to take off before the next countdown.', ['strip']), f('Offer an oral intermission and let the other person decide whether it starts now or after another game.', ['oral']), f('Each name one place you want to be touched. Take turns giving the amount of attention you asked for.')],
+  [f('If you both want to, take a sex break and let the first person to ask choose the pace.'), f('Ask whether your partner wants mutual oral for a minute or a slower pause somewhere else.', ['oral']), f('Each offer a private dare for later. Agree which one you want to hear again after the next game.')],
 ];

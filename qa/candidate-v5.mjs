@@ -11,7 +11,6 @@ const hand=async p=>{if(await L(p,'[data-local=holder]').isVisible())await click
 const action=(p,a)=>p.evaluate(a=>__hm.doAct(a),a);
 async function ready(p,name,{quiet=false,cap=4}={}){
  await L(p,'#nm').fill(name);
- await click(p,`[data-local=ceil][data-v="${cap}"]`);
  if(quiet) await click(p,'[data-local=quiet]');
  await click(p,'[data-local=ready]');
 }

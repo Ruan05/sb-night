@@ -4,8 +4,10 @@
   const $app = document.getElementById('app');
   const $banner = document.getElementById('banner');
   const TYPES = ['truth', 'dare', 'wyr', 'dice', 'send'];
-  const LABEL = { truth: 'Truth', dare: 'Dare', wyr: 'Would you rather', dice: 'Dice', send: 'Send a dare', yes: 'From your Yes list', wild: 'Wild Card' };
+  const LABEL = { truth: 'Truth', dare: 'Dare', wyr: 'Would you rather', dice: 'Dice', send: 'Send a dare', yes: 'From your Yes list', wild: 'Wild Card', media: 'Camera request' };
   const TOP = LEVELS.length - 1;
+  const HEAT_COST = 3, MAX_COST = 6;
+  const radioPoints = () => Math.max(0,S.score - (S.heatSpent || 0));
   const WILD_EVERY = 4, MAX_RULES = 5;
   const FALLBACK = { truth: { t: 'What do you want {P} to do to you next?' }, dare: { t: 'Kiss {P} however you like.', sec: 30 }, wild: { t: 'Wild Card! Kiss for the whole timer.', sec: 30 } };
   const rnd = n => { const b = new Uint32Array(1); crypto.getRandomValues(b); return b[0] % n; };
@@ -14,15 +16,11 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const other = k => (k === 'h' ? 'g' : 'h');
   const clone = o => JSON.parse(JSON.stringify(o));
-  const NONIDEMPOTENT = ['go', 'done', 'pass', 'swap', 'cool', 'cuddle', 'again', 'more', 'choose', 'double', 'skip'];
+  const NONIDEMPOTENT = ['go', 'done', 'pass', 'mediaVote', 'swap', 'cool', 'cuddle', 'again', 'more', 'choose', 'double', 'skip'];
 
   let S = null, me = 'h', mode = null, bus = null, skew = 0, net = 'offline';
-  const MEDIA = ['photo', 'video', 'message'];
-  const mediaOkay = tags => {
-    if (!tags.includes('photos')) return true;
-    const modes = tags.filter(tag => tag.startsWith('media:')).map(tag => tag.slice(6));
-    return modes.length > 0 && modes.every(kind => ['h','g'].every(k => S.players[k].media?.includes(kind)));
-  };
+  const mediaKinds = () => ['photo','video'].filter(kind => !S.noStakes && !nos().has('photos') && !nos().has(kind));
+  const nightMedia = kind => kind === 'photo' ? 'Photo prompt' : 'Video prompt';
   const TALK = [
     'What small moment from this week would you keep?',
     'Name somewhere you would like to spend an unplanned afternoon together.',
@@ -33,7 +31,7 @@
   ].map(t => ({ t }));
   let sound = false;
   document.body.classList.toggle('print-edition', new URLSearchParams(location.search).get('theme') === 'print');
-  let lastHolder = null, draft = { ceil: TOP, nos: [] }, joinTimer = null;
+  let lastHolder = null, draft = { nos: [] }, joinTimer = null;
   const params = new URLSearchParams(location.search);
   const joinCode = params.get('join');
 
@@ -47,7 +45,7 @@
     return {
       v: 1, phase: 'lobby', len: len || 3, sets: setsFor(len), set: 0, lvl: 0, cap: TOP,
       plan: [], round: 0, turn: 'h', players: { h: newPlayer(), g: newPlayer() },
-      card: null, score: 0, matches: [], matchedLvls: [], used: {}, paused: false, pausedLeft: 0,
+      card: null, score: 0, heatSpent: 0, mediaDraws: 0, matches: [], matchedLvls: [], used: {}, paused: false, pausedLeft: 0,
       noStakes: false, timer: null, notice: '', finale: null, cuddled: false, heat: null, splash: '', guestTok: null,
       rules: [], played: 0, lastWild: 0,
     };
@@ -63,7 +61,10 @@
 
   function pick(key, list, n) {
     const banned = nos();
-    const ok = list.map((x, i) => [x, i]).filter(([x]) => { const tags = x.tags || []; return !tags.some(t => banned.has(t)) && mediaOkay(tags); });
+    const ok = list.map((x, i) => [x, i]).filter(([x]) => {
+      const tags = x.tags || [];
+      return (key.startsWith('camera:') || !tags.includes('photos')) && !tags.some(t => banned.has(t));
+    });
     let used = S.used[key] || [];
     let avail = ok.filter(([, i]) => !used.includes(i));
     if (avail.length < n) { used = []; avail = ok; }
@@ -82,7 +83,8 @@
         const [x] = pick(kind + L + sx, G, 1);
         if (x) { out.push(Object.assign({ g: 1 }, x)); continue; }
       }
-      const [x] = pick(kind + L, DECK[kind][L], 1);
+      const added = kind === 'dare' ? EVENING.dares[L] : [];
+      const [x] = pick(kind + L, DECK[kind][L].concat(added), 1);
       if (x) out.push(x);
     }
     return out;
@@ -95,24 +97,31 @@
   function dealCard(type, lvlOver, turnOver) {
     const L = lvlOver != null ? lvlOver : S.lvl, t = turnOver || S.turn;
     const card = { type, lvl: L, turn: t, id: token().slice(0, 8) };
-    if (type === 'truth') {
-      const [x = FALLBACK.truth] = pick(S.noStakes ? 'talk' : 'truth' + L, S.noStakes ? TALK : DECK.truth[L], 1);
+    if (type === 'media') {
+      const options = mediaKinds();
+      if (!options.length) return dealCard('dare', L, t);
+      card.kind = options[(S.mediaDraws || 0) % options.length];
+      S.mediaDraws = (S.mediaDraws || 0) + 1;
+      card.approvals = { h: false, g: false };
+    } else if (type === 'truth') {
+      const [x = FALLBACK.truth] = pick(S.noStakes ? 'talk' : 'truth' + L, S.noStakes ? TALK : DECK.truth[L].concat(EVENING.truth[L].map(t => ({ t }))), 1);
       card.text = fill(x.t, t); card.sec = 0;
     } else if (type === 'dare') {
       const [x = FALLBACK.dare] = pickMixed('dare', L, t, 1);
       card.text = fill(x.t, t); card.sec = secs(x.sec, L); card.rule = mkRule(x, t); card.g = x.g ? 1 : 0;
     } else if (type === 'wild') {
-      const [x = FALLBACK.wild] = pick('wild' + L, DECK.wild[L], 1);
+      const [x = FALLBACK.wild] = pick('wild' + L, DECK.wild[L].concat(EVENING.wilds.slice(0,L+1)), 1);
       card.text = x.t; card.sec = secs(x.sec, L); card.rule = mkRule(x, t);
     } else if (type === 'wyr') {
-      const [x = { o: ['Kiss now', 'Kiss later'] }] = pick('wyr' + L, DECK.wyr[L].map(o => ({ o: [o[0], o[1]], tags: o[2] || [] })), 1);
+      const [x = { o: ['Kiss now', 'Kiss later'] }] = pick('wyr' + L, DECK.wyr[L].concat([EVENING.choices[L]]).map(o => ({ o: [o[0], o[1]], tags: o[2] || [] })), 1);
       card.opts = x.o; card.picks = { h: null, g: null };
     } else if (type === 'dice') {
       const tsx = pairSex(other(t)), GP = tsx && SEXED.places[L] ? SEXED.places[L][tsx] : null;
-      const acts = DECK.dice.act[L], base = DECK.dice.place[L];
+      const acts = DECK.dice.act[L].filter(act => !nos().has('oral') || !/suck|lick/i.test(act)), base = DECK.dice.place[L];
       const useG = GP && rnd(L >= 4 ? 3 : 2) !== 0;
-      const pl = useG ? GP : base;
-      card.act = acts[rnd(acts.length)]; card.place = fill(pl[rnd(pl.length)], t); card.sec = secs(DECK.dice.sec[L], L); card.g = useG ? 1 : 0;
+      const places = (useG ? GP : base).filter(place => !nos().has('feet') || !/foot|feet|toe/i.test(place));
+      const pl = places.length ? places : ['{P}’s shoulder'];
+      card.act = acts.length ? acts[rnd(acts.length)] : 'Stroke'; card.place = fill(pl[rnd(pl.length)], t); card.sec = secs(DECK.dice.sec[L], L); card.g = useG ? 1 : 0;
       card.text = `${card.act} ${card.place}`;
     } else if (type === 'send') {
       card.choices = sendChoices(L, t);
@@ -129,7 +138,10 @@
   }
 
   function sendChoices(L, sender) {
-    return pickMixed('send', L, other(sender), 3).map(x => sendChoice(Object.assign({ lv: L }, x), sender));
+    const base = pickMixed('send', L, other(sender), 3).map(x => sendChoice(Object.assign({ lv: L }, x), sender));
+    const [extra] = pick('send-variety:' + L, EVENING.dares[L], 1);
+    if (extra) base.push(sendChoice({ ...extra, lv: L, g: 1 }, sender));
+    return base;
   }
 
   // ---------- house rules ----------
@@ -150,6 +162,10 @@
       const extra = S.plan.findIndex(type => type === 'truth' || type === 'wyr');
       if (extra >= 0) S.plan[extra] = 'yes';
     }
+    if (S.set % 2 === 1 && mediaKinds().length) {
+      const idx = S.plan.findIndex(type => type === 'truth' || type === 'wyr');
+      S.plan[idx >= 0 ? idx : 0] = 'media';
+    }
     S.round = 0; S.card = null; S.heat = null; S.splash = splash || 'new';
     S.phase = 'set';
   }
@@ -169,6 +185,7 @@
     if (S.set >= S.sets - 1) return finish();
     S.set++;
     if (S.lvl >= S.cap) return startSet('max');
+    if (radioPoints() < HEAT_COST) return startSet('stay');
     S.phase = 'heat'; S.heat = { h: null, g: null }; S.card = null;
   }
   function finish() {
@@ -186,14 +203,12 @@
       case 'setup':
         if (S.phase !== 'setup' || P.ready) return;
         P.name = String(a.name || '').trim().slice(0, 20) || (from === 'h' ? 'Player 1' : 'Player 2');
-        P.ceil = Math.max(0, Math.min(TOP, a.ceil | 0));
         P.sex = a.sex === 'm' || a.sex === 'f' ? a.sex : null;
         P.nos = (Array.isArray(a.nos) ? a.nos : []).filter(x => TAGS.some(t => t[0] === x));
-        P.media = Array.isArray(a.media) ? a.media.filter(k => MEDIA.includes(k)) : [];
         P.noStakes = a.quiet === true; P.ready = true;
         if (S.players.h.ready && S.players.g.ready) {
           S.noStakes = S.players.h.noStakes || S.players.g.noStakes;
-          S.cap = S.noStakes ? 0 : Math.min(S.players.h.ceil, S.players.g.ceil);
+          S.cap = S.noStakes ? 0 : TOP;
           S.turn = rnd(2) ? 'h' : 'g'; S.set = 0; S.lvl = 0; startSet('new');
         }
         break;
@@ -229,13 +244,24 @@
       case 'choose':
         if (!c || c.type !== 'send' || from !== c.turn || c.chosen || !c.choices[a.i | 0]) return;
         c.chosen = c.choices[a.i | 0]; c.choices = null; break;
+      case 'mediaVote': {
+        if (S.paused || S.phase !== 'round' || c?.type !== 'media' || c.text || c.approvals[from]) return;
+        if (a.val !== 'yes' || !mediaKinds().includes(c.kind)) { nextRound(); break; }
+        c.approvals[from] = true;
+        if (c.approvals.h && c.approvals.g) {
+          const [prompt] = pick('camera:' + c.kind + ':' + c.lvl, window.HM_MEDIA[c.kind][c.lvl], 1);
+          if (!prompt) { nextRound(); break; }
+          c.text = fill(prompt.t,c.turn);
+        }
+        break;
+      }
       case 'timer': {
         const sec = c && (c.sec || (c.chosen && c.chosen.sec));
         if (!sec || S.timer || S.paused) return;
         S.timer = { end: Date.now() + 1000 * sec, sec }; break;
       }
       case 'done':
-        if (S.paused || S.phase !== 'round' || c.type === 'wyr' || (c.type === 'send' && !c.chosen)) return;
+        if (S.paused || S.phase !== 'round' || (c.type === 'media' && !c.text) || c.type === 'wyr' || (c.type === 'send' && !c.chosen)) return;
         S.score += c.type === 'truth' ? 1 : c.dbl ? 4 : 2;
         nextRound(c.type === 'send' ? c.chosen.rule : c.rule); break;
       case 'double': {
@@ -258,15 +284,17 @@
         if (S.phase !== 'round' || !c) return;
         S.paused = false; nextRound(); break;
       case 'pass':
-        if (S.phase !== 'round' || !c || c.type === 'wyr' || from !== doer) return;
+        if (S.phase !== 'round' || !c || c.type === 'wyr' || c.type === 'media' || from !== doer) return;
         if (c.type === 'send' && c.chosen && !c.dbl) { c.chosen = null; c.choices = sendChoices(S.lvl, c.turn); S.timer = null; S.notice = 'Card swapped ✨'; break; }
         dealCard(c.type === 'send' && c.dbl ? 'dare' : c.type, null, c.dbl ? doer : null); S.notice = 'Card swapped ✨'; break;
       case 'heat':
         if (S.phase !== 'heat' || S.heat[from] != null) return;
         S.heat[from] = a.val === 'max' ? 'max' : a.val === 'up' ? 'up' : 'stay';
         if (S.heat.h && S.heat.g) {
-          const up = !Object.values(S.heat).includes('stay');
-          if (up) S.lvl = S.heat.h === 'max' && S.heat.g === 'max' ? S.cap : Math.min(S.cap, S.lvl + 1);
+          const max = S.heat.h === 'max' && S.heat.g === 'max' && radioPoints() >= MAX_COST;
+          const cost = max ? MAX_COST : HEAT_COST;
+          const up = !Object.values(S.heat).includes('stay') && radioPoints() >= cost && S.lvl < S.cap;
+          if (up) { S.heatSpent = (S.heatSpent || 0) + cost; S.lvl = max ? S.cap : S.lvl + 1; }
           startSet(up ? 'up' : 'stay');
         }
         break;
@@ -335,7 +363,13 @@
     render();
   }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-  function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function load(k) {
+    try {
+      const s = JSON.parse(localStorage.getItem(k));
+      if (s?.players) s.cap = s.noStakes ? 0 : TOP;
+      return s;
+    } catch (_) { return null; }
+  }
 
   function doAct(a) {
     if (S) a.sv = S.v;
@@ -350,6 +384,7 @@
     const c = S.card;
     if (S.phase === 'setup') return !S.players.h.ready ? 'h' : 'g';
     if (S.phase === 'match' && c && !c.revealed) return Object.keys(c.votes.h).length < c.items.length ? 'h' : 'g';
+    if (S.phase === 'round' && c?.type === 'media' && !c.text) return c.approvals.h ? 'g' : 'h';
     if (S.phase === 'round' && c && c.type === 'wyr') return c.picks.h == null ? 'h' : 'g';
     if (S.phase === 'heat') return S.heat.h == null ? 'h' : 'g';
     if (S.phase === 'round' && c) return c.type === 'send' && c.chosen ? other(c.turn) : c.turn;
@@ -359,14 +394,14 @@
     const c = S.card;
     return S.phase === 'setup' || S.phase === 'heat' ||
       (S.phase === 'match' && c && !c.revealed) ||
-      (S.phase === 'round' && c && ((c.type === 'wyr' && (c.picks.h == null || c.picks.g == null)) || (c.type === 'send' && !c.chosen)));
+      (S.phase === 'round' && c && ((c.type === 'wyr' && (c.picks.h == null || c.picks.g == null)) || (c.type === 'send' && !c.chosen) || (c.type === 'media' && !c.text)));
   }
 
   // ---------- rendering ----------
   const inGame = () => S && ['set', 'match', 'round', 'heat'].includes(S.phase);
   function shell(inner, cls) {
     document.body.dataset.heat = S && !['lobby', 'setup'].includes(S.phase) ? LEVELS[S.lvl].hue : 'mild';
-    const meter = inGame() ? `<div class="meter">${LEVELS.map((x, i) => `<span class="${i <= S.lvl ? 'on' : ''}">${x.emoji}</span>`).join('')}<b>${S.score} pts</b></div>` : '';
+    const meter = inGame() ? `<div class="meter">${LEVELS.map((x, i) => `<span class="${i <= S.lvl ? 'on' : ''}">${x.emoji}</span>`).join('')}<b>${radioPoints()} available pts</b></div>` : '';
     const foot = inGame() ? `<footer><button class="pausebtn" data-a="pause">🕊️ Pause</button></footer>` : '';
     const rules = inGame() && S.rules && S.rules.length ? `<div class="rules">${S.rules.map(r => `<span class="badge">📌 ${esc(r.t)} <b>${r.left | 0}</b></span>`).join('')}</div>` : '';
     $app.innerHTML = `<header>${meter}${rules}</header><main class="${cls || ''}">${inner}</main>${foot}${S && S.paused ? pauseOverlay() : ''}`;
@@ -441,16 +476,12 @@
       <div class="seg"><button class="chip ${draft.name === 'Ruan' && draft.sex === 'm' ? 'sel' : ''}" data-local="who" data-n="Ruan" data-s="m">♂ Ruan</button><button class="chip ${draft.name === 'Anna' && draft.sex === 'f' ? 'sel' : ''}" data-local="who" data-n="Anna" data-s="f">♀ Anna</button></div>
       <label class="lbl" for="nm">Your name</label><input id="nm" maxlength="20" autocomplete="off" autocapitalize="words" value="${esc(draft.name || '')}" placeholder="Your name">
       <p class="fine">Pick he/she on both phones to unlock the explicit him-and-her cards from Hot up.</p>
-      <p class="lbl">How hot can it get tonight?</p>
-      <div class="seg">${LEVELS.map((_, i) => i).map(i => `<button class="chip ${draft.ceil === i ? 'sel' : ''}" data-local="ceil" data-v="${i}">${LEVELS[i].emoji} ${LEVELS[i].name}</button>`).join('')}</div>
       <p class="lbl">Off the table tonight <span class="muted">(tap to exclude)</span></p>
       <div class="tags">${TAGS.map(([k, label]) => `<button class="chip ${draft.nos.includes(k) ? 'no' : ''}" data-local="no" data-v="${k}">${draft.nos.includes(k) ? '🚫 ' : ''}${esc(label)}</button>`).join('')}</div>
       <p class="lbl">Play style</p>
       <button class="chip ${draft.quiet ? 'sel' : ''}" data-local="quiet" aria-pressed="${!!draft.quiet}">Conversation only</button>
       <p class="fine">If either player chooses this, the night uses questions without dares or media.</p>
-      <p class="lbl">Optional media prompts</p>
-      <div class="seg">${MEDIA.map(k => `<button class="chip ${draft.media?.includes(k) ? 'sel' : ''}" data-local="media" data-v="${k}" aria-pressed="${!!draft.media?.includes(k)}">Allow ${k}</button>`).join('')}</div>
-      <p class="fine">Both players must opt in. Use your own camera or messaging app only if you both agree in the moment.</p>
+      <p class="fine">Max heat is available. Photo and video requests rotate through eligible sets. You both choose whether to reveal them.</p>
       ${mode === 'solo' && me === 'h' ? lengthOptions() : ''}
       <button class="btn" data-local="ready">I’m ready</button>
       <p class="fine">Heat only goes up when you <b>both</b> secretly vote for it. You can pause, swap any card or cool down at any time.</p>
@@ -491,8 +522,8 @@
     if (mine) return shell(`<div class="center"><div class="spin"></div><h2>Vote locked 🔒</h2><p class="muted">Heat only rises if you both say so. Nobody sees who voted what.</p></div>`);
     shell(`<div class="center"><p class="kicker">Secret vote</p><div class="big">🌡️</div><h2>Turn up the heat?</h2>
       <p class="muted">Next up would be <b>${LEVELS[Math.min(TOP, S.lvl + 1)].name} ${LEVELS[Math.min(TOP, S.lvl + 1)].emoji}</b>. If either of you says stay, you stay — anonymously.</p>
-      <button class="btn" data-a="heat" data-val="up">Hotter 🔥</button>
-      <button class="btn ghost" data-a="heat" data-val="max">Jump to shared max if we both pick it</button>
+      <button class="btn" data-a="heat" data-val="up">Spend ${HEAT_COST} pts to go hotter</button>
+      ${radioPoints() >= MAX_COST ? `<button class="btn ghost" data-a="heat" data-val="max">Spend ${MAX_COST} pts to jump to Max</button>` : ''}
       <button class="btn ghost" data-a="heat" data-val="stay">Stay here a bit 🕯️</button></div>`);
   }
 
@@ -510,6 +541,15 @@
     const head = `<p class="kicker">${LEVELS[c.lvl].emoji} ${LABEL[c.type]}${c.type === 'wild' ? ' 🃏' : ` · ${S.round} of ${S.plan.length}`}${c.dbl ? ' · double time' : ''}</p>${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}`;
     const mine = mode === 'solo' || me === doer;
     const skip = '<button class="btn link" data-a="skip">Skip round</button>';
+    if (c.type === 'media') {
+      const vote = c.approvals[me];
+      return shell(`<div class="center">${head}<h2>${nightMedia(c.kind)}</h2>
+        ${c.text ? `<div class="card">${esc(c.text)}</div><p class="fine">Use your own camera if you both agree on what to make and whether to keep it.</p>
+          <button class="btn" data-a="done">Done</button>`
+          : vote ? '<p class="muted">Waiting for the other player to approve.</p>'
+            : '<p class="muted">Both players approve before the idea is shown.</p><button class="btn" data-a="mediaVote" data-val="yes">Reveal together</button>'}
+        ${skip}</div>`, 'pop');
+    }
     const passBtn = mine ? `<button class="btn link" data-a="pass" data-as="${doer}">Swap card ↻</button>` : '';
     const canDouble = (c.type === 'dare' || (c.type === 'send' && c.chosen)) && !c.dbl && !S.timer;
     const dblBtn = canDouble && mine ? `<button class="btn ghost dbl" data-a="double" data-as="${doer}">🎲 Double or nothing</button><p class="fine dblhint">Roll against ${esc(nm(other(doer)))}: win and skip it, lose and draw a card at this heat for double time.</p>` : '';
@@ -689,16 +729,11 @@
       case 'copy': return copy(bus.inviteUrl);
       case 'who': draft.name = b.dataset.n; draft.sex = b.dataset.s; return render();
       case 'sex': draft.sex = b.dataset.s; draft.name = (document.getElementById('nm') || {}).value; return render();
-      case 'ceil': draft.ceil = +b.dataset.v; draft.name = (document.getElementById('nm') || {}).value; return render();
       case 'quiet': draft.quiet = !draft.quiet; return render();
       case 'sound': sound = !sound; if (sound) actx?.resume().catch(() => {}); return render();
       case 'clear_saves':
         if (!confirm('Clear saved Slow Burn nights on this device?')) return;
         Object.keys(localStorage).filter(k => k.startsWith('sb-')).forEach(k => localStorage.removeItem(k)); return render();
-      case 'media': {
-        const k=b.dataset.v, old=draft.media || [];
-        draft.media=old.includes(k)?old.filter(x=>x!==k):old.concat(k); return render();
-      }
       case 'no': {
         const v = b.dataset.v; draft.name = (document.getElementById('nm') || {}).value;
         draft.nos = draft.nos.includes(v) ? draft.nos.filter(x => x !== v) : draft.nos.concat(v); return render();
@@ -706,8 +741,8 @@
       case 'ready': {
         const el = document.getElementById('nm'); const name = (el.value || '').trim();
         if (!name) { el.focus(); flash('Add your name first'); return; }
-        doAct({ a: 'setup', name, sex: draft.sex, ceil: draft.ceil, nos: draft.nos, media: draft.media, quiet: draft.quiet, as: me });
-        draft = { ceil: TOP, nos: [] };
+        doAct({ a: 'setup', name, sex: draft.sex, nos: draft.nos, quiet: draft.quiet, as: me });
+        draft = { nos: [] };
         return;
       }
     }

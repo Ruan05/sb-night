@@ -14,7 +14,7 @@ Open [Hot Moves](http://127.0.0.1:8788/) or [Slow Burn](http://127.0.0.1:8788/sb
 
 ## Play for optional stakes
 
-Each player chooses their limit and exclusions privately. Either player can choose a game-only night. In Hot Moves, game events can offer a bonus after a match. The recipient decides whether to reveal the challenge. In Slow Burn, Conversation Only removes dares and media. Camera prompts are text, and use your own device outside the apps.
+Max is the fixed ceiling, and both players can exclude categories privately. Match points buy gameplay perks and mutual heat votes. Either player can choose a game-only night. In Hot Moves, game events can offer a bonus after a match. The recipient decides whether to reveal the challenge. Eligible photo and video challenges appear without a separate setup toggle. In Slow Burn, Conversation Only removes dares and media. Camera prompts are text, and use your own device outside the apps.
 
 ## Run the focused checks
 
@@ -25,6 +25,7 @@ npm install
 npx playwright install webkit chromium
 node candidate-v5.mjs
 node candidate-realtime.mjs
+node points-v51.mjs
 ```
 
 The candidate is a local preview. Release, physical-device timing and Wi-Fi acceptance are separate steps.
