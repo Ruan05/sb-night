@@ -118,7 +118,10 @@ try{
  assert.equal(await get(bonusPage,()=>__hm.S.forfeit.chosen),null);
  await click(bonusPage,'[data-a=specialVote][data-val=no]');
  assert.equal(await get(bonusPage,()=>__hm.S.forfeit.chosen),null);
- check('A bullseye offers an optional bonus and a decline reveals no prompt');
+ await hand(bonusPage);await click(bonusPage,'[data-a=bonus]');await hand(bonusPage);
+ await click(bonusPage,'[data-a=specialVote][data-val=yes]');
+ assert.ok(await get(bonusPage,()=>__hm.S.forfeit.chosen && __hm.S.phase==='forfeit'));
+ check('A bullseye bonus reveals a prompt only when the receiver accepts');
 
  const sb=await web.newPage(device);observe(sb);await sb.goto(base+'sb/',{waitUntil:'domcontentloaded',timeout:60000});
  if(process.env.SHOTS) await sb.screenshot({path:process.env.SHOTS+'/slow-burn.png'});

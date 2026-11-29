@@ -696,7 +696,7 @@
     if (F.request) {
       const { kind, level } = F.request, label = kind === 'bonus' ? F.bonus.label + ' challenge' : SPECIAL[kind].label;
       const mine = mode === 'solo' || me === F.for;
-      return shell(`<div class="center"><p class="kicker">${SPECIAL[kind].icon} Optional challenge</p>
+      return shell(`<div class="center"><p class="kicker">${SPECIAL[kind]?.icon || '✦'} Optional challenge</p>
         <h2>${esc(label)} · ${LEVELS[level].name}</h2>
         ${mine ? `<p class="muted">Only reveal this prompt if you want to see it.</p>
           <button class="btn" data-a="specialVote" data-val="yes">Reveal prompt</button>
