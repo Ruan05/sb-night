@@ -35,12 +35,9 @@ const winTtt = p => ev(p, () => {
 });
 
 try {
-  // Isolate this suite's card and rule checks from automatic milestone votes.
-  // The heat-ladder suite exercises those votes end to end.
   // ---------- 1. catalog ----------
   const p = await make();
   await soloSetup(p, base);
-  await ev(p, () => { __hm.S.heatOffered = 100; });
   const cat = await ev(p, () => ({ n: Object.keys(__hm.GAMES).length, dupes: __hm.DUPES.slice(), ids: Object.keys(__hm.GAMES) }));
   assert.equal(cat.n, 45); assert.deepEqual(cat.dupes, []);
   assert.equal(new Set(cat.ids).size, cat.ids.length);

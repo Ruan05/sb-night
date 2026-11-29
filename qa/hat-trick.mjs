@@ -26,7 +26,6 @@ async function solo(browser) {
     await click(page, '[data-local=ready]');
   }
   await page.evaluate(() => {
-    __hm.S.heatOffered = 100;
     __hm.S.players.h.nos.push('role');
     __hm.S.players.g.nos.push('penetration');
   });
@@ -151,7 +150,7 @@ try {
     await click(page, '[data-local=ready]');
   }
   await host.waitForFunction(() => __hm.S.phase === 'menu');
-  await host.evaluate(() => { __hm.S.heatOffered = 100; __hm.S.streak = { k: 'h', n: 2 }; });
+  await host.evaluate(() => { __hm.S.streak = { k: 'h', n: 2 }; });
   const chooser = await host.evaluate(() => __hm.S.chooser);
   await click(chooser === 'h' ? host : guest, '.gcard[data-id=ttt]');
   await guest.waitForFunction(() => __hm.S.phase === 'play');

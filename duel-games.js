@@ -71,111 +71,108 @@
 </style>`;
 
   // ---------- 🏹 ARCHERY ARROW ----------
-  // Drag up on the range to draw the bow; release fires. Wind is seeded per arrow and grows with distance.
-  // Rings: straw 5 · blue 10 · red 25 · 🔥 hot ring 40 (moment for the shooter to give) · gold bull 50 (10s command).
-  // Miss the board = bust. Final arrow counts double. Quick 3 / classic 5 / challenge 7 arrows each.
-  const archLayout = (g, d) => {
-    const ch = g.format === 'challenge';
-    return { tx: 74, ty: Math.max(30, (ch ? 74 : 76) - d * (ch ? 2.6 : 2.2)), R: Math.max(6.5, (ch ? 11.5 : 13) - d * (ch ? 0.6 : 0.55)) };
+  const archLayout = (g, i) => {
+    const round = Math.floor(i / 2);
+    return { x: 50, y: 44, radius: Math.max(10, fmt(g, 22, 19, 15) - round * 0.6) };
   };
-  function archShot(g, d, wind, dx, dy) {
-    const { tx, ty, R } = archLayout(g, d);
-    const hyp = Math.hypot(dx, -dy) || 1e-4;
-    const mag = Math.min(1.15, hyp), ux = dx / hyp, uy = -dy / hyp;
-    const v = 78 * mag;
-    let x = 50, y = 88, vx = ux * v, vy = -uy * v; // negative vy = up the screen (svg y grows down)
-    const path = [[50, 88]];
-    let entered = false, land = null, minDc = Infinity, missed = false;
-    for (let s = 0; s < 260; s++) {
-      const dt = 0.02;
-      vx += wind * 1.15 * dt; vy += 60 * dt;
-      x += vx * dt; y += vy * dt;
-      if (s % 3 === 0 && path.length < 90) path.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
-      const dc = Math.hypot(x - tx, y - ty);
-      if (dc <= R) {
-        entered = true;
-        if (dc < minDc) { minDc = dc; land = { x, y }; }
-      } else if (entered) break; // passed through the face — sticks at closest approach
-      if (y >= 93 || x <= 1 || x >= 99 || y <= 1) { missed = !entered; break; }
-    }
-    const res = entered && land ? { x: land.x, y: land.y, dc: minDc } : { x: clamp(x, 1, 99), y: clamp(y, 1, 93), dc: Infinity };
-    void missed;
-    const f = res.dc / R;
-    const pts = f <= 0.2 ? 50 : f <= 0.42 ? 40 : f <= 0.65 ? 25 : f <= 0.85 ? 10 : f <= 1 ? 5 : 0;
-    return { x: Math.round(res.x * 10) / 10, y: Math.round(res.y * 10) / 10, pts, path: path.slice(0, 90) };
+  function setArchAim(root, x, y) {
+    root.querySelector('[data-arch-x]').value = x;
+    root.querySelector('[data-arch-y]').value = y;
+    root.querySelector('[data-arch-reticle]').setAttribute('transform', `translate(${x} ${y})`);
   }
+  function pointArchAim(event, field) {
+    const r = field.getBoundingClientRect();
+    const x = Math.round(clamp((event.clientX - r.left) / r.width * 100, 0, 100));
+    const y = Math.round(clamp((event.clientY - r.top) / r.height * 100, 0, 100));
+    setArchAim(field.closest('.archery'), x, y);
+  }
+  document.addEventListener('pointerdown', event => {
+    const field = event.target.closest('[data-arch-aim]');
+    if (!field || !event.isPrimary || event.button !== 0) return;
+    field.setPointerCapture(event.pointerId);
+    pointArchAim(event, field);
+  });
+  document.addEventListener('pointermove', event => {
+    const field = event.target.closest('[data-arch-aim]');
+    if (field?.hasPointerCapture(event.pointerId)) pointArchAim(event, field);
+  });
+  document.addEventListener('input', event => {
+    const root = event.target.closest('.archery');
+    if (root && event.target.matches('[data-arch-x],[data-arch-y]')) {
+      setArchAim(root, Number(root.querySelector('[data-arch-x]').value), Number(root.querySelector('[data-arch-y]').value));
+    }
+  });
+  const ARCH_RINGS = [
+    { edge: 1, points: 1, color: '#eef2ed' },
+    { edge: .80, points: 3, color: '#203e58' },
+    { edge: .62, points: 5, color: '#39b4d5' },
+    { edge: .44, points: 7, color: '#ff615e' },
+    { edge: .25, points: 10, color: '#ffd05c' },
+  ];
   const arch = {
-    name: 'Archery Arrow', emoji: '🏹',
-    desc: 'Drag & release to loose an arrow. Mind the wind — the 🔥 ring pays out.',
+    name: 'Archery', emoji: '🏹',
+    desc: 'Place your sight on the target, allow for wind, and shoot. Your last arrow counts double.',
     init(g) {
-      const r = mulberry(seedOf(g) ^ 0x7ec1);
-      g.limit = fmt(g, 3, 5, 7);
+      const rand = mulberry(seedOf(g) ^ 0x7ec1);
+      g.limit = fmt(g, 2, 3, 5);
       g.arrows = { h: 0, g: 0 }; g.score = { h: 0, g: 0 };
-      g.shots = []; g.lp = null; g.event = null;
-      const ch = g.format === 'challenge';
-      g.winds = Array.from({ length: 2 * g.limit }, (_, i) => {
-        const max = (ch ? 5 : 3.5) + i * (ch ? 0.55 : 0.4);
-        return Math.round((r() - 0.5) * 2 * max * 10) / 10;
-      });
+      g.shots = []; g.event = null;
+      g.winds = [];
+      for (let i = 0; i < g.limit; i++) {
+        const wind = Math.round((rand() - 0.5) * 2 * (fmt(g, 4, 8, 12) + i));
+        g.winds.push(wind, wind);
+      }
+    },
+    readMove(action, app) {
+      if (action.k !== 'shoot') return;
+      action.x = Number(app.querySelector('[data-arch-x]')?.value);
+      action.y = Number(app.querySelector('[data-arch-y]')?.value);
     },
     move(g, from, m) {
-      if (m.k !== 'throw' || g.winner) return false;
-      const dx = numf(m.dx, -1, 1), dy = numf(m.dy, -1, 0);
-      if (dx == null || dy == null || dy >= -0.0001) return false;
-      const d = g.shots.length;
-      const shot = archShot(g, d, g.winds[d] || 0, dx, dy);
-      const foe = H().other(from);
+      if (m.k !== 'shoot' || g.winner || g.arrows[from] >= g.limit || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return false;
+      const i = g.shots.length, target = archLayout(g, i), wind = g.winds[i] || 0;
+      const x = clamp(Math.round(m.x) + wind, 2, 98), y = clamp(Math.round(m.y), 2, 98);
+      const radius = Math.hypot(x - target.x, y - target.y) / target.radius;
+      const hit = ARCH_RINGS.findLast(ring => radius <= ring.edge);
+      const points = hit?.points ?? 0;
       const last = g.arrows[from] === g.limit - 1;
-      const pts = shot.pts * (last ? 2 : 1);
-      g.score[from] += pts;
-      g.shots.push({ x: shot.x, y: shot.y, by: from, pts, last: !!last });
-      g.lp = shot.path;
-      const { moment, trig } = H();
-      if (shot.pts === 50) g.event = `🎯 BULLSEYE! ${moment(foe, 10)}`;
-      else if (shot.pts === 40) g.event = `🔥 Hot ring! ${moment(foe)}`;
-      else if (shot.pts === 0) g.event = `Off the board! ${trig('bust', from)}`;
-      else g.event = null;
+      const total = points * (last ? 2 : 1);
+      g.score[from] += total;
+      g.shots.push({ x, y, by: from, pts: total, last });
+      const { other, moment, trig } = H();
+      const effect = points === 10 ? moment(other(from), 10) : points === 7 ? moment(other(from)) : !points ? trig('bust', from) : '';
+      g.event = ([points === 10 ? 'Bullseye!' : points ? 'Target hit' : 'Miss', `+${total} pts${last ? ' · final arrow ×2' : ''}`, effect].filter(Boolean)).join(' · ');
       g.arrows[from]++;
       if (players.every(k => g.arrows[k] === g.limit)) g.winner = winr(g.score.h, g.score.g);
-      else g.turn = foe;
+      else g.turn = other(from);
       return true;
     },
     render(g, mine) {
       const { esc, nm } = H();
-      const d = Math.min(g.shots.length, g.winds.length - 1);
-      const L = archLayout(g, d), w = g.winds[d] || 0;
-      const lastShot = g.shots.at(-1);
-      const actor = g.turn;
-      const finalArrow = !g.winner && g.arrows[actor] === g.limit - 1;
-      const stuck = g.shots.map(s => {
-        const col = s.by === 'h' ? '#ff335f' : '#ffd23f';
-        const gy = s.y > 91 ? 91 : s.y;
-        return `<line x1="${s.x}" y1="${gy + 3.6}" x2="${s.x}" y2="${gy - 3.6}" stroke="${col}" stroke-width="1.3"/><path d="M${s.x} ${gy - 3.6} l1.4 2.4 h-2.8 Z" fill="${col}"/>`;
-      }).join('');
-      const traj = g.lp && g.lp.length > 1 ? `<polyline points="${g.lp.map(p => p.join(',')).join(' ')}" fill="none" stroke="${lastShot && lastShot.by === 'h' ? '#ff8fa3' : '#ffe6a3'}" stroke-width="0.8" stroke-dasharray="2 2" opacity="0.7"/>` : '';
-      const flagPts = w < 0 ? '26,10 19,12.5 26,15' : '26,10 33,12.5 26,15';
-      const flap = Math.round((1.9 - Math.min(1.4, Math.abs(w) * 0.22)) * 10) / 10;
-      const amp = Math.round(3 + Math.abs(w) * 1.2);
-      const sky = `<defs><linearGradient id="hmasky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9d7ef"/><stop offset="0.75" stop-color="#dcefF8"/><stop offset="1" stop-color="#eef7fc"/></linearGradient></defs><rect width="100" height="100" fill="url(#hmasky)"/>`;
-      const sunClouds = `<circle cx="13" cy="11" r="5" fill="#fff2c0" opacity="0.9"/><g fill="#ffffff" opacity="0.85"><ellipse cx="52" cy="12" rx="7" ry="3"/><ellipse cx="58" cy="10.5" rx="5" ry="2.6"/><ellipse cx="46.5" cy="10.5" rx="4" ry="2.2"/></g>`;
-      const grass = `<rect y="90" width="100" height="10" fill="#6fae4a"/><rect y="90" width="100" height="1.6" fill="#578f39"/>`;
-      const stand = `<g stroke="#8a5a2b" stroke-width="1.6" fill="none"><line x1="${L.tx - 7}" y1="96" x2="${L.tx - 3.5}" y2="${L.ty + L.R * 0.7}"/><line x1="${L.tx + 7}" y1="96" x2="${L.tx + 3.5}" y2="${L.ty + L.R * 0.7}"/><line x1="${L.tx - 5.5}" y1="${L.ty + L.R * 0.55}" x2="${L.tx + 5.5}" y2="${L.ty + L.R * 0.55}"/></g>`;
-      const rings = `<circle cx="${L.tx}" cy="${L.ty}" r="${L.R}" fill="#e9d8a8" stroke="#c9b078" stroke-width="0.4"/>` +
-        `<circle cx="${L.tx}" cy="${L.ty}" r="${(L.R * 0.85).toFixed(1)}" fill="#3f6fb5"/>` +
-        `<circle cx="${L.tx}" cy="${L.ty}" r="${(L.R * 0.65).toFixed(1)}" fill="#d94f3d"/>` +
-        `<circle cx="${L.tx}" cy="${L.ty}" r="${(L.R * 0.42).toFixed(1)}" fill="#ff8a2a"/>` +
-        `<circle cx="${L.tx}" cy="${L.ty}" r="${(L.R * 0.2).toFixed(1)}" fill="#ffd23f"/>` +
-        `<circle cx="${L.tx}" cy="${L.ty}" r="${(L.R * 0.05).toFixed(1)}" fill="#c0392b"/>`;
-      const pennant = `<line x1="26" y1="34" x2="26" y2="10" stroke="#6b4a2a" stroke-width="1"/><polygon points="${flagPts}" fill="#ff5a4a"><animateTransform attributeName="transform" type="rotate" values="-${amp} 26 12.5;${amp} 26 12.5;-${amp} 26 12.5" dur="${flap}s" repeatCount="indefinite"/></polygon>`;
-      const svg = `<svg viewBox="0 0 100 100" role="img" aria-label="Archery range with target, wind pennant and stuck arrows">${sky}${sunClouds}${pennant}${grass}${stand}${rings}${traj}${stuck}</svg>`;
-      const windArrows = (w === 0 ? '' : (w < 0 ? '←' : '→').repeat(Math.max(1, Math.ceil(Math.abs(w) / 1.6))));
-      return `${CSS}${hud({ h: g.score.h + ' 🏹' + (g.limit - g.arrows.h), g: g.score.g + ' 🏹' + (g.limit - g.arrows.g) })}
-        ${g.event ? `<p class="notice big2">${esc(g.event)}</p>` : ''}
-        <p class="hmd-windrow">Shot ${Math.min(g.shots.length + (mine && !g.winner ? 1 : 0), 2 * g.limit)}/${2 * g.limit} · distance ${18 + d * 6} m · wind ${windArrows} ${Math.abs(w).toFixed(1)}</p>
-        <div class="hmd-archwrap" ${mine && !g.winner ? 'data-swipe="arch"' : ''}>${svg}</div>
-        ${finalArrow && mine ? `<p class="hmd-sub"><span class="hmd-badge">⚡ FINAL ARROW — double points!</span></p>` : ''}
-        ${mine && !g.winner ? `<p class="hmd-sub">Drag up toward the target and release to shoot.</p>` : !g.winner ? `<p class="hmd-sub">${esc(nm(actor))} is drawing the bow…</p>` : ''}
-        <p class="hmd-legend">Rings: straw 5 · blue 10 · red 25 · <b>🔥 40</b> · gold bull 50${lastShot ? ` · last arrow: ${lastShot.pts} pts${lastShot.last ? ' ×2' : ''}` : ''}</p>`;
+      const i = Math.min(g.shots.length, g.winds.length - 1);
+      const target = archLayout(g, i), wind = g.winds[i] || 0, latest = g.shots.at(-1);
+      const finalArrow = g.arrows[g.turn] === g.limit - 1;
+      const impact = latest ? `<path class="arch-trail" d="M50 94 Q${(50 + latest.x) / 2} ${latest.y - 18} ${latest.x} ${latest.y}" fill="none" stroke="#f0fbff" stroke-width=".7" stroke-dasharray="2 2"/><circle class="arch-impact" cx="${latest.x}" cy="${latest.y}" r="2" fill="#fff4bf" stroke="#172634" stroke-width=".8"/>` : '';
+      const reticle = mine ? '<g data-arch-reticle transform="translate(50 64)" fill="none" stroke="#8effeb" stroke-width=".75"><circle r="3.2"/><path d="M-5.5 0h3m5 0h3M0-5.5v3m0 5v3"/></g>' : '';
+      const rings = ARCH_RINGS.map(r => `<circle cx="${target.x}" cy="${target.y}" r="${target.radius * r.edge}" fill="${r.color}" stroke="#122d40" stroke-width=".35"/>`).join('');
+      return `${CSS}<section class="archery">
+        ${hud({ h: g.score.h + ' pts · ' + (g.limit - g.arrows.h) + ' left', g: g.score.g + ' pts · ' + (g.limit - g.arrows.g) + ' left' })}
+        <p class="hmd-windrow"><span>End ${Math.floor(i / 2) + 1} of ${g.limit}</span><span>${wind ? `Wind ${wind > 0 ? '→' : '←'} ${Math.abs(wind).toFixed(0)}` : 'Calm'}</span></p>
+        <div class="hmd-archwrap" ${mine ? 'data-arch-aim' : ''}><svg viewBox="0 0 100 100" role="img" aria-label="Archery target and sight">
+          <defs><linearGradient id="arch-night" x2="0" y2="1"><stop stop-color="#091322"/><stop offset="1" stop-color="#22485a"/></linearGradient></defs>
+          <rect width="100" height="100" fill="url(#arch-night)"/><path d="M0 77l21-25 15 14 22-24 42 35v23H0Z" fill="#112b3b"/>
+          <path d="M0 87l23-10 14 5 32-7 31 10v15H0Z" fill="#0d222e"/>
+          <path d="M${target.x - 8} 91L${target.x} ${target.y}l8 ${91-target.y}" fill="none" stroke="#a18c6d" stroke-width="2"/>
+          ${rings}${impact}${reticle}
+        </svg></div>
+        <p class="arch-result" role="status">${g.event ? esc(g.event) : 'Gold ring · 10 points'}</p>
+        ${mine ? `<p class="hmd-sub">Tap or drag to place the sight. Aim into the wind.</p>
+          <button class="btn" data-a="mv" data-k="shoot">${finalArrow ? 'Shoot final arrow · ×2' : 'Shoot arrow'}</button>
+          <details class="arch-fine"><summary>Fine aim</summary>
+            <label>Horizontal <input type="range" min="0" max="100" value="50" data-arch-x></label>
+            <label>Vertical <input type="range" min="0" max="100" value="64" data-arch-y></label>
+          </details>` : !g.winner ? `<p class="hmd-sub">${esc(nm(g.turn))} is aiming…</p>` : ''}
+      </section>`;
     },
     mark: () => '🏹',
   };

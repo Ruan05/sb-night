@@ -562,466 +562,212 @@
     mark: () => '💣',
   };
 
-  // ======================= TANK PUSH (tank) =======================
-  const AW = 1.15, AH = 1.0, TR = 0.045, SHR = 0.013, SHSPD = 0.5 / 60;
-  const SPAWNT = { h: [0.22, 0.86], g: [0.93, 0.14] };
-  function tankBlocks(seed) {
-    const rand = mulberry(N(seed, 1) ^ 0x7a4b);
-    const n = 4 + Math.floor(rand() * 3), out = [];
-    let guard = 0;
-    while (out.length < n && guard++ < 200) {
-      const w2 = 0.09 + rand() * 0.09, h2 = 0.09 + rand() * 0.09;
-      const x = 0.14 + rand() * (0.72 - w2), y = 0.12 + rand() * (0.76 - h2);
-      if (x < 0.36 && y + h2 > 0.58) continue;              // keep h's corner open
-      if (x + w2 > 0.68 && y < 0.46) continue;              // keep g's corner open
-      if (out.some(o => !(x + w2 + 0.05 < o.x || o.x + o.w + 0.05 < x || y + h2 + 0.05 < o.y || o.y + o.h + 0.05 < y))) continue;
-      out.push({ x, y, w: w2, h: h2 });
-    }
-    return out;
-  }
-  const turnTo = (a, target, rate) => {
-    let d = target - a;
-    while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283;
-    return a + clamp(d, -rate, rate);
-  };
-  const lerpAng = (a, b, t) => {
-    let d = b - a;
-    while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283;
-    return a + d * t;
-  };
-
+  // ======================= TANK PUSH =======================
+  const TANK_RADIUS = 0.055;
+  const centerDistance = p => Math.hypot(p.x - 0.5, p.y - 0.5);
+  const newTanks = () => ({
+    h: { x: .27, y: .5, a: 0, vx: 0, vy: 0, kx: 0, ky: 0, boost: 0, cooldown: 0 },
+    g: { x: .73, y: .5, a: Math.PI, vx: 0, vy: 0, kx: 0, ky: 0, boost: 0, cooldown: 0 },
+  });
   const tankGame = {
-    name: 'Tank Push', emoji: '🚙', desc: 'Bouncing shells with real knockback — shove your rival to nothing. Best of 5 rounds.',
+    name: 'Tank Push', emoji: '🚙',
+    desc: 'Steer, dash and shove your rival out of a shrinking ring.',
     rt: true,
-    init(g) { g.seed = H().rnd(1e9); },
+    init() {},
     mount(el, X) {
       const { esc, nm } = H();
-      const quick = X.g.format === 'quick';
-      const ROUNDS = 3;                                  // first to 3 rounds (best of 5)
-      const ROUND_CAP = (quick ? 30 : 45) * 60;          // sim frames per round
-      el.innerHTML = `<div class="rthud" id="tkhud"></div><div class="rtbox" id="tkbox"></div><p class="muted small" id="tkmsg"></p>`;
-      const hud = el.querySelector('#tkhud'), msgEl = el.querySelector('#tkmsg');
-      const { c, ctx, fit } = makeCanvas(el.querySelector('#tkbox'), AW / AH, window.innerHeight - 210);
-      const seed = N(X.g.seed, 1);
-      const blocks = tankBlocks(seed);
-      const evQ = evQueue(X);
-      const hrand = mulberry((seed ^ 0x55aa) | 0);
-      const mkTank = k => ({ x: SPAWNT[k][0], y: SPAWNT[k][1], ang: k === 'h' ? -Math.PI / 2 : Math.PI / 2, ta: k === 'h' ? -Math.PI / 2 : Math.PI / 2, hp: 3, kx: 0, ky: 0, cd: 0, sh: 0, tri: 0, spd: 0, shots: 0, treads: 0 });
-      let endTO = 0, sq = 0;
+      const length = (X.g.format === 'quick' ? 9 : X.g.format === 'challenge' ? 16 : 12) * 60;
+      const rounds = X.g.format === 'challenge' ? 5 : 3;
+      const ring = frames => 0.41 - 0.165 * clamp((frames - 150) / (length - 150), 0, 1);
+      const owned = X.solo ? KK : [X.me];
+      el.innerHTML = `<div class="rthud tank-hud"></div><div class="rtbox tank-box"></div>
+        <div class="tank-boost">${owned.map(k => `<button class="btn ghost" data-tank-dash="${k}">${X.solo ? esc(nm(k)) + ' · ' : ''}Dash</button>`).join('')}</div>
+        <p class="muted small tank-help">${X.solo ? 'Press on your side, then drag to steer. ' : 'Press and drag to steer. '}Dash to shove. Stay in the ring.</p>`;
+      const hud = el.querySelector('.tank-hud');
+      const buttons = [...el.querySelectorAll('[data-tank-dash]')];
+      const { c, ctx, fit } = makeCanvas(el.querySelector('.tank-box'), 1, Math.max(160, window.innerHeight - 320));
+      c.setAttribute('aria-label', 'Tank Push ring');
+      const target = { h: null, g: null };
+      const pointers = new Map();
+      const empty = { tanks: newTanks(), wins: { h: 0, g: 0 }, round: 1, frames: 0, delay: 65, stage: 'ready', outcome: '', impact: 0 };
+      let st = X.isHost && X.g.arena?.engine === 'ring-push' ? X.g.arena.state : empty;
+      let seq = 0, guestSeq = -1, finishSent = false, sentFrame = 0, hudText = '';
+      const seen = newTanks();
 
-      const R = X.isHost ? { t: { h: mkTank('h'), g: mkTank('g') }, sh: [], pu: [], fx: [], rw: { h: 0, g: 0 }, round: 1, roundF: 0, cdF: 120, overF: 0, over: false, puF: 0, ow: 0 } : null;
-      const V = X.isHost ? null : {
-        t: { h: mkTank('h'), g: mkTank('g') }, tp: {}, sh: [], pu: [], fx: [], rw: { h: 0, g: 0 }, round: 1, roundF: 0, cd: 120, st: 0, overF: 0, over: false, ow: 0, sq: 0,
-      };
-
-      // ---- input: hold your half to drive; the tank steers + auto-fires toward the pointer ----
-      const tgt = { h: { x: 0.5, y: 0.5, on: false }, g: { x: 0.5, y: 0.5, on: false } };
-      const ptr = new Map();
-      function setTgt(k, x, y, on) {
-        tgt[k] = { x: clamp(x, 0, AW), y: clamp(y, 0, AH), on: !!on };
-        if (!X.isHost) sendTi();
+      function aim(k, point) {
+        target[k] = point;
+        if (!X.isHost) X.send({ t: 'tpAim', point });
       }
-      let tiQ = 0;
-      function sendTi() { if (!X.isHost) X.send({ t: 'ti', x: r2(tgt[X.me].x), y: r2(tgt[X.me].y), on: tgt[X.me].on ? 1 : 0 }); }
-      const pt = e => { const r = c.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * AW, ((e.clientY - r.top) / r.height) * AH]; };
-      c.addEventListener('pointerdown', e => {
-        e.preventDefault();
-        try { c.setPointerCapture(e.pointerId); } catch (_) {}
-        const k = X.solo ? (e.clientX - c.getBoundingClientRect().left < c.getBoundingClientRect().width / 2 ? 'h' : 'g') : X.me;
-        ptr.set(e.pointerId, k);
-        const [x, y] = pt(e);
-        setTgt(k, x, y, true);
+      function aimAt(event) {
+        const r = c.getBoundingClientRect();
+        return { x: clamp((event.clientX - r.left) / r.width, 0, 1), y: clamp((event.clientY - r.top) / r.height, 0, 1) };
+      }
+      c.addEventListener('pointerdown', event => {
+        if (X.paused() || event.button !== 0) return;
+        event.preventDefault();
+        const point = aimAt(event), k = X.solo ? (point.x < .5 ? 'h' : 'g') : X.me;
+        if ([...pointers.values()].includes(k)) return;
+        pointers.set(event.pointerId, k);
+        c.setPointerCapture(event.pointerId);
+        aim(k, point);
       });
-      c.addEventListener('pointermove', e => {
-        const k = ptr.get(e.pointerId);
-        if (!k) return;
-        const [x, y] = pt(e);
-        if (Math.hypot(x - tgt[k].x, y - tgt[k].y) < 0.015) return; // throttle intent spam
-        setTgt(k, x, y, tgt[k].on);
+      c.addEventListener('pointermove', event => {
+        const k = pointers.get(event.pointerId);
+        if (!k || X.paused()) return;
+        const point = aimAt(event);
+        if (!target[k] || Math.hypot(point.x - target[k].x, point.y - target[k].y) > .015) aim(k, point);
       });
-      const clearP = e => {
-        const k = ptr.get(e.pointerId); ptr.delete(e.pointerId);
-        if (!k) return;
-        if (![...ptr.values()].includes(k)) setTgt(k, tgt[k].x, tgt[k].y, false);
-      };
-      c.addEventListener('pointerup', clearP);
-      c.addEventListener('pointercancel', clearP);
+      function release(event) {
+        const k = pointers.get(event.pointerId);
+        pointers.delete(event.pointerId);
+        if (k) aim(k, null);
+      }
+      c.addEventListener('pointerup', release);
+      c.addEventListener('pointercancel', release);
+      c.addEventListener('lostpointercapture', release);
+      function dash(k) {
+        const t = st.tanks[k];
+        if (X.paused() || st.stage !== 'push' || t.cooldown) return;
+        if (!X.isHost) { X.send({ t: 'tpDash' }); return; }
+        t.boost = 13; t.cooldown = 85;
+      }
+      for (const button of buttons) button.addEventListener('click', () => dash(button.dataset.tankDash));
 
-      // ---- host sim ----
-      function fire(k) {
-        const t = R.t[k];
-        t.shots++;
-        for (const a of (t.tri > 0 ? [t.ta - 0.22, t.ta, t.ta + 0.22] : [t.ta])) {
-          R.sh.push({ x: t.x + Math.cos(a) * 0.062, y: t.y + Math.sin(a) * 0.062, vx: Math.cos(a) * SHSPD, vy: Math.sin(a) * SHSPD, b: 0, own: k, life: 200 });
-        }
-        R.fx.push({ x: t.x + Math.cos(t.ta) * 0.09, y: t.y + Math.sin(t.ta) * 0.09, k: 'm', fl: 10 });
+      function drive(k) {
+        const t = st.tanks[k], aim = target[k];
+        const dx = aim ? aim.x - t.x : 0, dy = aim ? aim.y - t.y : 0;
+        const moving = Math.hypot(dx, dy) > .035;
+        if (moving && !t.boost) t.a = Math.atan2(dy, dx);
+        const speed = t.boost ? .016 : moving ? .0062 : 0;
+        t.vx += (Math.cos(t.a) * speed - t.vx) * .32;
+        t.vy += (Math.sin(t.a) * speed - t.vy) * .32;
+        t.x += t.vx + t.kx; t.y += t.vy + t.ky;
+        t.kx *= .83; t.ky *= .83;
+        if (t.cooldown) t.cooldown--;
+        if (t.boost) t.boost--;
       }
-      function collideTank(t) {
-        t.x = clamp(t.x, TR, AW - TR); t.y = clamp(t.y, TR, AH - TR);
-        for (const b of blocks) {
-          const nx = clamp(t.x, b.x, b.x + b.w), ny = clamp(t.y, b.y, b.y + b.h);
-          const dx = t.x - nx, dy = t.y - ny, d2 = dx * dx + dy * dy;
-          if (d2 > TR * TR) continue;
-          if (d2 === 0) {
-            const l = t.x - b.x, rr = b.x + b.w - t.x, tp = t.y - b.y, bt = b.y + b.h - t.y, m = Math.min(l, rr, tp, bt);
-            if (m === l) t.x = b.x - TR; else if (m === rr) t.x = b.x + b.w + TR; else if (m === tp) t.y = b.y - TR; else t.y = b.y + b.h + TR;
-          } else { const d = Math.sqrt(d2); t.x = nx + (dx / d) * TR; t.y = ny + (dy / d) * TR; }
-        }
-      }
-      function stepTank(k) {
-        const t = R.t[k], tg = tgt[k];
-        if (t.spd > 0) t.spd--; if (t.tri > 0) t.tri--;
-        if (tg.on) {
-          const da = Math.atan2(tg.y - t.y, tg.x - t.x);
-          t.ang = turnTo(t.ang, da, 0.075);
-          t.ta = turnTo(t.ta, da, 0.16);
-          const sp = (0.24 * (t.spd > 0 ? 1.55 : 1)) / 60;
-          t.x += Math.cos(t.ang) * sp; t.y += Math.sin(t.ang) * sp;
-          t.treads += sp;
-        }
-        t.x += t.kx; t.y += t.ky; t.kx *= 0.88; t.ky *= 0.88;
-        collideTank(t);
-        if (t.cd > 0) t.cd--;
-        if (tg.on && t.cd <= 0) { fire(k); t.cd = 84; } // 1.4 s auto-fire cadence
-      }
-      function tankVsTank() {
-        const a = R.t.h, b = R.t.g;
+      function bump() {
+        const a = st.tanks.h, b = st.tanks.g;
         const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
-        if (d === 0) { b.x += TR; return; }
-        if (d < 2 * TR) { const push = (2 * TR - d) / 2; a.x -= (dx / d) * push; a.y -= (dy / d) * push; b.x += (dx / d) * push; b.y += (dy / d) * push; }
+        if (d >= TANK_RADIUS * 2) return;
+        const nx = d ? dx / d : 1, ny = d ? dy / d : 0;
+        const step = (TANK_RADIUS * 2 - d) / 2;
+        a.x -= nx * step; a.y -= ny * step;
+        b.x += nx * step; b.y += ny * step;
+        const pushA = Math.max(0, a.vx * nx + a.vy * ny);
+        const pushB = Math.max(0, -b.vx * nx - b.vy * ny);
+        a.kx -= nx * pushB * 1.5; a.ky -= ny * pushB * 1.5;
+        b.kx += nx * pushA * 1.5; b.ky += ny * pushA * 1.5;
+        if (pushA + pushB > .011) st.impact = 12;
       }
-      function shellBlock(s) {
-        for (const b of blocks) {
-          const nx = clamp(s.x, b.x, b.x + b.w), ny = clamp(s.y, b.y, b.y + b.h);
-          const dx = s.x - nx, dy = s.y - ny;
-          if (dx * dx + dy * dy > SHR * SHR) continue;
-          if (Math.abs(dx) > Math.abs(dy)) { s.vx = Math.abs(s.vx) * Math.sign(dx || 1); s.x = nx + Math.sign(dx || 1) * (SHR + 0.001); }
-          else { s.vy = Math.abs(s.vy) * Math.sign(dy || 1); s.y = ny + Math.sign(dy || 1) * (SHR + 0.001); }
-          return true;
-        }
-        return false;
+      function checkpoint() { X.checkpoint?.({ engine: 'ring-push', state: st }); }
+      function sendState() {
+        if (X.solo) return;
+        X.send({ t: 'tpState', seq: seq++, stage: st.stage, delay: st.delay, frames: st.frames, round: st.round,
+          wins: KK.map(k => st.wins[k]), outcome: st.outcome, impact: st.impact,
+          tanks: KK.map(k => { const q = st.tanks[k]; return [r2(q.x), r2(q.y), r2(q.a), q.cooldown, q.boost]; }) });
       }
-      function smoke(x, y) { for (let j = 0; j < 5 && parts.length < 40; j++) parts.push({ x, y, vx: (Math.random() - 0.5) * 0.004, vy: -0.002 - Math.random() * 0.003, l: 26 + Math.random() * 18, r: 3 + Math.random() * 2.5 }); }
-      function hitTank(k, s) {
-        const t = R.t[k], d = Math.hypot(s.vx, s.vy) || 1;
-        t.kx += (s.vx / d) * 0.013; t.ky += (s.vy / d) * 0.013; // the push
-        smoke(t.x, t.y);
-        if (t.sh) { t.sh = 0; R.fx.push({ x: t.x, y: t.y, k: 'sh', fl: 14 }); return; }
-        t.hp--;
-        R.fx.push({ x: t.x, y: t.y, k: 'hit', fl: 14 });
-        if (t.hp <= 0) roundEnd(other(k));
+      function settle(winner) {
+        if (winner !== 'draw') st.wins[winner]++;
+        st.stage = 'result'; st.outcome = winner; st.delay = 62;
+        checkpoint();
+        sendState();
       }
-      function stepShells() {
-        for (let i = R.sh.length - 1; i >= 0; i--) {
-          const s = R.sh[i];
-          s.x += s.vx; s.y += s.vy;
-          let dead = --s.life <= 0;
-          if (s.x < SHR) { if (s.b) dead = true; else { s.x = SHR; s.vx = Math.abs(s.vx); s.b = 1; R.fx.push({ x: s.x, y: s.y, k: 'w', fl: 8 }); } }
-          if (!dead && s.x > AW - SHR) { if (s.b) dead = true; else { s.x = AW - SHR; s.vx = -Math.abs(s.vx); s.b = 1; R.fx.push({ x: s.x, y: s.y, k: 'w', fl: 8 }); } }
-          if (!dead && s.y < SHR) { if (s.b) dead = true; else { s.y = SHR; s.vy = Math.abs(s.vy); s.b = 1; R.fx.push({ x: s.x, y: s.y, k: 'w', fl: 8 }); } }
-          if (!dead && s.y > AH - SHR) { if (s.b) dead = true; else { s.y = AH - SHR; s.vy = -Math.abs(s.vy); s.b = 1; R.fx.push({ x: s.x, y: s.y, k: 'w', fl: 8 }); } }
-          if (!dead && shellBlock(s)) { if (s.b) dead = true; else { s.b = 1; R.fx.push({ x: s.x, y: s.y, k: 'w', fl: 8 }); } }
-          if (!dead) for (const k of KK) {
-            const t = R.t[k];
-            if (t.hp <= 0) continue;
-            if (s.own === k && s.life > 185) continue; // your own barrel is safe for a beat
-            if ((s.x - t.x) ** 2 + (s.y - t.y) ** 2 < (TR + SHR) ** 2) { hitTank(k, s); dead = true; break; }
-          }
-          if (dead) R.sh.splice(i, 1);
-        }
-      }
-      function stepPu() {
-        R.puF++;
-        if (R.puF % 480 === 240 && R.pu.length < 2) {
-          const spot = puSpot();
-          if (spot) R.pu.push({ x: r2(spot[0]), y: r2(spot[1]), k: ['t', 'sh', 'sp'][(hrand() * 3) | 0], life: 700 });
-        }
-        for (let i = R.pu.length - 1; i >= 0; i--) {
-          const u = R.pu[i];
-          if (--u.life <= 0) { R.pu.splice(i, 1); continue; }
-          for (const k of KK) {
-            const t = R.t[k];
-            if (t.hp <= 0) continue;
-            if (Math.hypot(t.x - u.x, t.y - u.y) < TR + 0.03) {
-              if (u.k === 't') t.tri = 360; else if (u.k === 'sh') t.sh = 1; else t.spd = 420;
-              evQ.push(`🎁 ${nm(k)} grabbed ${u.k === 't' ? 'triple shot' : u.k === 'sh' ? 'a shield' : 'a speed boost'}!`);
-              R.pu.splice(i, 1); break;
-            }
-          }
-        }
-      }
-      function puSpot() {
-        for (let tries = 0; tries < 40; tries++) {
-          const x = 0.08 + hrand() * (AW - 0.16), y = 0.08 + hrand() * (AH - 0.16);
-          if (blocks.some(b => x > b.x - 0.05 && x < b.x + b.w + 0.05 && y > b.y - 0.05 && y < b.y + b.h + 0.05)) continue;
-          if (KK.some(k => Math.hypot(R.t[k].x - x, R.t[k].y - y) < 0.14)) continue;
-          if (R.pu.some(u => Math.hypot(u.x - x, u.y - y) < 0.12)) continue;
-          return [x, y];
-        }
-        return null;
-      }
-      function roundEnd(w) {
-        if (R.overF || R.over) return;
-        R.overF = 170; R.ow = w || 0;
-        if (w) {
-          R.rw[w]++;
-          evQ.push(`💥 ${nm(w)} wins round ${R.round}! (${R.rw.h}–${R.rw.g})`);
-          evQ.push(H().trig('bust', other(w)));
-          if (R.rw[w] >= ROUNDS) {
-            R.over = true;
-            broadcast();
-            endTO = setTimeout(() => { broadcast(); X.end(w); }, 1500);
+      function tick() {
+        if (st.stage === 'ready' && !--st.delay) st.stage = 'push';
+        else if (st.stage === 'result' && !--st.delay) {
+          const { h, g } = st.wins;
+          if (finishSent) return;
+          if (st.round >= rounds || h > rounds / 2 || g > rounds / 2) {
+            finishSent = true;
+            X.end(h === g ? 'draw' : h > g ? 'h' : 'g', { h, g });
             return;
           }
-        } else evQ.push('⏱ Round time! Equal HP — run it back.');
-        R.round++;
-        broadcast();
-      }
-      function resetRound() {
-        R.t = { h: mkTank('h'), g: mkTank('g') }; R.sh = []; R.pu = []; R.fx = [];
-        R.roundF = 0; R.overF = 0; R.ow = 0; R.cdF = 120;
-        for (const k of KK) tgt[k].on = false;
-        broadcast();
-      }
-      function hostTick() {
-        if (R.over) return;
-        if (R.cdF > 0) { R.cdF--; if (R.cdF % 6 === 0 || R.cdF === 0) broadcast(); return; }
-        if (R.overF > 0) { if (--R.overF === 0) resetRound(); else if (R.overF % 5 === 0) broadcast(); return; }
-        R.roundF++;
-        if (R.roundF > ROUND_CAP) { roundEnd(0); return; }
-        for (const k of KK) stepTank(k);
-        tankVsTank();
-        stepShells();
-        stepPu();
-        R.fx = R.fx.filter(q => --q.fl > 0);
-        if (++sq % 5 === 0) broadcast();
-      }
-
-      // ---- networking ----
-      const TFLAG = t => (t.sh ? 1 : 0) | (t.tri ? 2 : 0) | (t.spd ? 4 : 0);
-      function broadcast() {
-        if (!X.isHost || X.solo) return;
-        const o = {
-          t: 'ts', sq, st: R.over ? 3 : R.overF ? 2 : R.cdF ? 0 : 1, cd: R.cdF | 0, rw: [R.rw.h | 0, R.rw.g | 0], rn: R.round | 0,
-          rf: R.roundF | 0, ow: R.ow === 'h' ? 1 : R.ow === 'g' ? 2 : 0, ov: R.over ? 1 : 0,
-          tk: {}, sh: R.sh.slice(0, 12).map(s => [r2(s.x), r2(s.y), Math.round(s.vx * 1000), Math.round(s.vy * 1000), s.b | 0]),
-          pu: R.pu.map(u => [r2(u.x), r2(u.y), u.k, u.life | 0]),
-          fx: R.fx.slice(0, 8).map(q => [r2(q.x), r2(q.y), q.k, q.fl | 0]),
-        };
-        for (const k of KK) { const t = R.t[k]; o.tk[k] = [r2(t.x), r2(t.y), r2(t.ang), r2(t.ta), t.hp | 0, TFLAG(t), t.shots | 0]; }
-        X.send(o);
-      }
-      function cleanT(d) {
-        if (!d || typeof d !== 'object') return null;
-        const o = {
-          sq: N(d.sq, 0) | 0, st: clamp(N(d.st, 1) | 0, 0, 3), cd: clamp(N(d.cd, 0) | 0, 0, 600),
-          rw: [clamp(N(d.rw && d.rw[0], 0) | 0, 0, 3), clamp(N(d.rw && d.rw[1], 0) | 0, 0, 3)],
-          rn: clamp(N(d.rn, 1) | 0, 1, 99), rf: clamp(N(d.rf, 0) | 0, 0, 99999),
-          ow: d.ow === 1 ? 'h' : d.ow === 2 ? 'g' : 0, ov: !!N(d.ov, 0), tk: {}, sh: [], pu: [], fx: [],
-        };
-        for (const k of KK) {
-          const a = Array.isArray(d.tk && d.tk[k]) ? d.tk[k] : [];
-          o.tk[k] = {
-            x: clamp(N(a[0], SPAWNT[k][0]), 0, AW), y: clamp(N(a[1], SPAWNT[k][1]), 0, AH),
-            ang: N(a[2], 0), ta: N(a[3], 0), hp: clamp(N(a[4], 3) | 0, 0, 3),
-            sh: !!(N(a[5], 0) & 1), tri: !!(N(a[5], 0) & 2), spd: !!(N(a[5], 0) & 4), shots: clamp(N(a[6], 0) | 0, 0, 9999),
-          };
-        }
-        o.sh = (Array.isArray(d.sh) ? d.sh : []).slice(0, 12).map(s => ({ x: clamp(N(s && s[0], 0), 0, AW), y: clamp(N(s && s[1], 0), 0, AH), vx: clamp(N(s && s[2], 0), -20, 20) / 1000, vy: clamp(N(s && s[3], 0), -20, 20) / 1000, b: N(s && s[4], 0) ? 1 : 0, life: 200 }));
-        o.pu = (Array.isArray(d.pu) ? d.pu : []).slice(0, 4).map(u => ({ x: clamp(N(u && u[0], 0.5), 0, AW), y: clamp(N(u && u[1], 0.5), 0, AH), k: ['t', 'sh', 'sp'].includes(u && u[2]) ? u[2] : 't', life: clamp(N(u && u[3], 700) | 0, 0, 700) }));
-        o.fx = (Array.isArray(d.fx) ? d.fx : []).slice(0, 8).map(q => ({ x: clamp(N(q && q[0], 0), 0, AW), y: clamp(N(q && q[1], 0), 0, AH), k: ['m', 'w', 'hit', 'sh'].includes(q && q[2]) ? q[2] : 'w', fl: clamp(N(q && q[3], 8) | 0, 0, 30) }));
-        return o;
-      }
-      function setV(q) {
-        if (q.sq < V.sq) return;
-        V.sq = q.sq; V.st = q.st; V.cd = q.cd; V.rw = q.rw; V.round = q.rn; V.roundF = q.rf; V.ow = q.ow; V.over = q.ov;
-        for (const k of KK) {
-          if (!V.tp[k]) V.tp[k] = { x: q.tk[k].x, y: q.tk[k].y, ang: q.tk[k].ang, ta: q.tk[k].ta };
-          V.tp[k].x = q.tk[k].x; V.tp[k].y = q.tk[k].y; V.tp[k].ang = q.tk[k].ang; V.tp[k].ta = q.tk[k].ta;
-          Object.assign(V.t[k], { hp: q.tk[k].hp, sh: q.tk[k].sh, tri: q.tk[k].tri, spd: q.tk[k].spd, shots: q.tk[k].shots });
-        }
-        V.sh = q.sh; V.pu = q.pu; V.fx = q.fx;
-      }
-      function onPeer(d) {
-        if (!d || typeof d !== 'object') return;
-        if (X.isHost) {
-          if (X.solo) return;
-          if (d.t === 'ti') { tgt.g = { x: clamp(N(d.x, 0.5), 0, AW), y: clamp(N(d.y, 0.5), 0, AH), on: !!N(d.on, 0) }; }
-          return;
-        }
-        if (d.t === 'ts') { const q = cleanT(d); if (q) setV(q); }
-      }
-
-      // ---- guest cosmetic ----
-      let tsend = 0;
-      function guestStep() {
-        for (const k of KK) {
-          const t = V.t[k], tp = V.tp[k] || { x: t.x, y: t.y, ang: t.ang, ta: t.ta };
-          t.x += (tp.x - t.x) * 0.5; t.y += (tp.y - t.y) * 0.5;
-          t.ang = lerpAng(t.ang, tp.ang, 0.5); t.ta = lerpAng(t.ta, tp.ta, 0.5);
-        }
-        for (const s of V.sh) { s.x += s.vx; s.y += s.vy; s.life--; }
-        V.sh = V.sh.filter(s => s.life > 0);
-        for (const q of V.fx) q.fl--;
-        V.fx = V.fx.filter(q => q.fl > 0);
-        if (++tsend % 30 === 0) sendTi();
-      }
-
-      // ---- drawing ----
-      let hudStr = '', msgStr = '', drawN = 0, parts = [];
-      let dirtC = null, dirtW = 0, dirtH = 0;
-      function dirtTex(w, h) {
-        if (dirtC && dirtW === w && dirtH === h) return dirtC;
-        const o = document.createElement('canvas'); o.width = Math.max(2, Math.round(w)); o.height = Math.max(2, Math.round(h));
-        const g = o.getContext('2d');
-        g.fillStyle = '#ad8253'; g.fillRect(0, 0, w, h);
-        const hh = i => { const v = Math.sin(i * 127.1 + seed * 0.13) * 43758.5453; return v - Math.floor(v); };
-        for (let i = 0; i < 260; i++) { g.fillStyle = i % 3 ? '#9c744a' : '#bd9260'; g.fillRect(hh(i * 3) * w, hh(i * 7 + 1) * h, 2 + hh(i) * 3, 1.6 + hh(i * 5) * 2); }
-        for (let i = 0; i < 14; i++) { // faint tire arcs baked into the dirt
-          g.strokeStyle = 'rgba(140,105,66,.5)'; g.lineWidth = 5;
-          const x = hh(i * 11) * w, y = hh(i * 13 + 2) * h;
-          g.beginPath(); g.arc(x, y, 16 + hh(i) * 22, hh(i * 3) * 6.28, hh(i * 3) * 6.28 + 1.2); g.stroke();
-        }
-        g.strokeStyle = '#6f6f78'; g.lineWidth = 7; g.strokeRect(3.5, 3.5, w - 7, h - 7);
-        g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 2; g.strokeRect(8, 8, w - 16, h - 16);
-        dirtC = o; dirtW = w; dirtH = h;
-        return o;
-      }
-      const SX = x => (x / AW) * c._w, SY = y => (y / AH) * c._h, S = v => (v / AW) * c._w;
-      function drawTank(k) {
-        const st = X.isHost ? R : V;
-        const t = st.t[k];
-        if (t.hp <= 0) return;
-        const col = k === 'h' ? '#d94f4d' : '#e8b93c', dark = k === 'h' ? '#8e2f2e' : '#9a742a';
-        const x = SX(t.x), y = SY(t.y), sc = S(1);
-        ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(x, y + S(TR) * 0.7, S(TR) * 1.05, S(TR) * 0.4, 0, 0, 7); ctx.fill();
-        ctx.save(); ctx.translate(x, y); ctx.rotate(t.ang); ctx.scale(sc / 34, sc / 34);
-        ctx.fillStyle = '#2b2e35';
-        ctx.fillRect(-16, -15, 32, 8); ctx.fillRect(-16, 7, 32, 8); // treads
-        ctx.fillStyle = '#454a52';
-        const off = (t.treads * 340) % 6;
-        for (let i = -15; i < 16; i += 6) { ctx.fillRect(i + off - 3, -14.5, 3, 6.5); ctx.fillRect(i + off - 3, 7.5, 3, 6.5); }
-        ctx.fillStyle = col; ctx.strokeStyle = dark; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(-13, -9); ctx.lineTo(9, -9); ctx.lineTo(15, -4); ctx.lineTo(15, 4); ctx.lineTo(9, 9); ctx.lineTo(-13, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(-11, -7, 20, 3);
-        ctx.restore();
-        ctx.save(); ctx.translate(x, y); ctx.rotate(t.ta); ctx.scale(sc / 34, sc / 34);
-        ctx.fillStyle = '#4a4f57'; ctx.fillRect(6, -2.6, 17, 5.2); // barrel
-        ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, 7); ctx.fill();
-        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, 7); ctx.fill();
-        ctx.restore();
-        if (t.sh) { ctx.strokeStyle = 'rgba(62,200,255,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, S(TR) * 1.7 + Math.sin(performance.now() / 130) * 2, 0, 7); ctx.stroke(); }
-        for (let i = 0; i < 3; i++) { ctx.fillStyle = i < t.hp ? '#58c24a' : '#3a3f46'; ctx.fillRect(x - 11 + i * 8, y - S(TR) * 2.1, 6, 3); }
-      }
-      function draw() {
-        const st = X.isHost ? R : V;
-        const w = c._w, h = c._h, t = performance.now();
-        ctx.drawImage(dirtTex(w, h), 0, 0, w, h);
-        // tread marks
-        for (const m of marks) {
-          m.l--;
-          ctx.globalAlpha = clamp(m.l / 240, 0, 1) * 0.22; ctx.fillStyle = '#5c4326';
-          ctx.save(); ctx.translate(SX(m.x), SY(m.y)); ctx.rotate(m.a);
-          ctx.fillRect(-S(0.022), -S(0.05), S(0.044), S(0.1)); ctx.restore();
-        }
-        ctx.globalAlpha = 1; marks = marks.filter(m => m.l > 0);
-        // blocks
-        for (const b of blocks) {
-          const x = SX(b.x), y = SY(b.y), bw2 = S(b.w), bh2 = (b.h / AH) * h;
-          ctx.fillStyle = '#8f959c'; ctx.fillRect(x, y, bw2, bh2);
-          ctx.fillStyle = '#b7bcc2'; ctx.fillRect(x, y, bw2, Math.min(5, bh2 * 0.3));
-          ctx.fillStyle = '#5f646b'; ctx.fillRect(x, y + bh2 - Math.min(5, bh2 * 0.3), bw2, Math.min(5, bh2 * 0.3));
-          ctx.strokeStyle = '#4a4e55'; ctx.lineWidth = 1; ctx.strokeRect(x, y, bw2, bh2);
-          ctx.strokeStyle = 'rgba(74,78,85,.5)'; ctx.beginPath(); ctx.moveTo(x + bw2 * 0.25, y + bh2 * 0.55); ctx.lineTo(x + bw2 * 0.55, y + bh2 * 0.7); ctx.stroke();
-        }
-        // power-ups
-        for (const u of st.pu) {
-          const x = SX(u.x), y = SY(u.y) + Math.sin(t / 260 + u.x * 40) * 2.5;
-          const col = u.k === 't' ? '#3f6fb5' : u.k === 'sh' ? '#3ec8ff' : '#58c24a';
-          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, S(0.026), 0, 7); ctx.fill();
-          ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(x, y, S(0.03), 0, 7); ctx.stroke();
-          ctx.fillStyle = col;
-          if (u.k === 't') { for (const o of [-4, 0, 4]) { ctx.beginPath(); ctx.arc(x + o, y, 1.6, 0, 7); ctx.fill(); } }
-          else if (u.k === 'sh') { ctx.lineWidth = 1.6; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, 4.2, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, 1.8, 0, 7); ctx.fill(); }
-          else { ctx.beginPath(); ctx.moveTo(x - 4, y - 3); ctx.lineTo(x - 1, y); ctx.lineTo(x - 4, y + 3); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(x + 1, y - 3); ctx.lineTo(x + 4, y); ctx.lineTo(x + 1, y + 3); ctx.closePath(); ctx.fill(); }
-        }
-        // shells
-        for (const s of st.sh) {
-          const x = SX(s.x), y = SY(s.y);
-          const d = Math.hypot(s.vx, s.vy) || 1;
-          ctx.strokeStyle = 'rgba(255,220,120,.55)'; ctx.lineWidth = 1.6;
-          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - (s.vx / d) * 9, y - (s.vy / d) * 9); ctx.stroke();
-          ctx.fillStyle = '#33373d'; ctx.beginPath(); ctx.ellipse(x, y, S(SHR) * 1.15, S(SHR) * 0.8, Math.atan2(s.vy, s.vx), 0, 7); ctx.fill();
-          ctx.fillStyle = '#787f89'; ctx.beginPath(); ctx.arc(x, y, S(SHR) * 0.4, 0, 7); ctx.fill();
-        }
-        // tanks
-        drawTank('h'); drawTank('g');
-        // fx flashes
-        for (const q of st.fx) {
-          const x = SX(q.x), y = SY(q.y);
-          if (q.k === 'm') { ctx.fillStyle = '#ffd23f'; ctx.beginPath(); for (let j = 0; j < 6; j++) { const a = j * 1.047, r2v = 5 + q.fl; ctx.lineTo(x + Math.cos(a) * r2v, y + Math.sin(a) * r2v); ctx.lineTo(x + Math.cos(a + 0.52) * 2.4, y + Math.sin(a + 0.52) * 2.4); } ctx.closePath(); ctx.globalAlpha = clamp(q.fl / 10, 0, 1); ctx.fill(); ctx.globalAlpha = 1; }
-          else if (q.k === 'w') { ctx.fillStyle = '#fff'; ctx.globalAlpha = clamp(q.fl / 8, 0, 1) * 0.8; ctx.beginPath(); ctx.arc(x, y, 3 + (8 - q.fl), 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-          else if (q.k === 'hit') { if (!X.isHost && q.fl >= 13) smoke(q.x, q.y); ctx.fillStyle = '#ff7a1a'; ctx.globalAlpha = clamp(q.fl / 14, 0, 1) * 0.85; ctx.beginPath(); ctx.arc(x, y, 6 + (14 - q.fl) * 1.4, 0, 7); ctx.fill(); ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(x, y, 3.5 + (14 - q.fl), 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-          else if (q.k === 'sh') { ctx.strokeStyle = '#3ec8ff'; ctx.lineWidth = 2.5; ctx.globalAlpha = clamp(q.fl / 14, 0, 1); ctx.beginPath(); ctx.arc(x, y, S(TR) * 2 + (14 - q.fl) * 1.6, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
-        }
-        // smoke
-        for (const p2 of parts) {
-          p2.l--; p2.x += p2.vx; p2.y += p2.vy; p2.vy -= 0.00004;
-          ctx.globalAlpha = clamp(p2.l / 40, 0, 1) * 0.6; ctx.fillStyle = '#7d838c';
-          ctx.beginPath(); ctx.arc(SX(p2.x), SY(p2.y), p2.r + (40 - p2.l) * 0.12, 0, 7); ctx.fill();
-        }
-        ctx.globalAlpha = 1; parts = parts.filter(p2 => p2.l > 0);
-        // solo split + labels
-        if (X.solo) {
-          ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fillRect(w / 2 - 1, 0, 2, h);
-          ctx.font = 'bold 11px -apple-system,system-ui'; ctx.textAlign = 'center';
-          ctx.fillStyle = '#d94f4d'; ctx.fillText(nm('h') + ' · hold left', w * 0.25, h - 10);
-          ctx.fillStyle = '#e8b93c'; ctx.fillText(nm('g') + ' · hold right', w * 0.75, h - 10);
-        }
-        // countdown / round banner
-        if (st.cd > 0 && !st.over) {
-          ctx.fillStyle = 'rgba(0,0,0,.38)'; ctx.fillRect(0, 0, w, h);
-          ctx.fillStyle = '#fff'; ctx.font = 'bold 44px -apple-system'; ctx.textAlign = 'center';
-          ctx.fillText(Math.ceil(st.cd / 60), w / 2, h / 2 - 6);
-          ctx.font = '15px -apple-system'; ctx.fillText(`Round ${st.round} — hold to drive & auto-fire`, w / 2, h / 2 + 24);
-        }
-        if ((X.isHost ? R.overF : (V.st === 2)) && st.ow) {
-          ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, w, h);
-          ctx.fillStyle = '#fff'; ctx.font = 'bold 22px -apple-system'; ctx.textAlign = 'center';
-          ctx.fillText(`${nm(st.ow)} takes the round!`, w / 2, h / 2);
-        }
-        // HUD + msg
-        if (!(drawN++ % 6)) {
-          const hs = `<span class="on">🔴 ${esc(nm('h'))} R${st.rw.h} · ♥${st.t.h.hp}</span><span>round ${st.round} · ⏱ ${Math.max(0, Math.ceil((ROUND_CAP - st.roundF) / 60))}s</span><span class="on">♥${st.t.g.hp} · R${st.rw.g} ${esc(nm('g'))} 🟡</span>`;
-          if (hs !== hudStr) { hudStr = hs; hud.innerHTML = hs; }
-          const m = `${nm('h')} (${st.t.h.x.toFixed(2)},${st.t.h.y.toFixed(2)}) · 🔫${st.t.h.shots} | ${nm('g')} (${st.t.g.x.toFixed(2)},${st.t.g.y.toFixed(2)}) · 🔫${st.t.g.shots}${X.solo ? ` · left half = ${nm('h')}, right half = ${nm('g')}` : ''} · hold to drive & auto-fire`;
-          if (m !== msgStr) { msgStr = m; msgEl.textContent = m; }
-        }
-      }
-      // tread marks from movement (host live, guest from lerped pos)
-      let marks = [], lastPos = { h: [0, 0], g: [0, 0] };
-      function treadStep() {
-        const st = X.isHost ? R : V;
-        for (const k of KK) {
-          const t = st.t[k];
-          if (Math.hypot(t.x - lastPos[k][0], t.y - lastPos[k][1]) > 0.016 && t.hp > 0) {
-            marks.push({ x: t.x, y: t.y, a: t.ang, l: 240 });
-            if (marks.length > 80) marks.splice(0, marks.length - 80);
-            lastPos[k] = [t.x, t.y];
+          st = { ...st, tanks: newTanks(), round: st.round + 1, stage: 'ready', delay: 52, frames: 0, outcome: '', impact: 0 };
+          target.h = null; target.g = null;
+          checkpoint();
+        } else if (st.stage === 'push') {
+          st.frames++;
+          if (st.impact) st.impact--;
+          for (const k of KK) drive(k);
+          bump();
+          const distances = KK.map(k => centerDistance(st.tanks[k]));
+          const out = distances.map(distance => distance > ring(st.frames) + TANK_RADIUS * .35);
+          if (out.some(Boolean)) settle(out[0] === out[1] ? 'draw' : out[0] ? 'g' : 'h');
+          else if (st.frames >= length) {
+            settle(Math.abs(distances[0] - distances[1]) < .035 ? 'draw' : distances[0] < distances[1] ? 'h' : 'g');
           }
         }
+        sentFrame++;
+        if (sentFrame % 5 === 0) sendState();
+        if (sentFrame % 60 === 0) checkpoint();
       }
-      const stop = X.isHost
-        ? clockSim(X, 0, hostTick, () => { treadStep(); draw(); })
-        : cosLoop(X, () => { treadStep(); guestStep(); }, draw);
-      if (X.isHost) broadcast();
-      const onR = () => { dirtC = null; fit(); }; window.addEventListener('resize', onR);
-      return {
-        onPeer,
-        destroy() {
-          stop(); evQ.stop(); clearTimeout(endTO); window.removeEventListener('resize', onR);
-        },
-      };
+      function onPeer(data) {
+        if (!data || typeof data !== 'object') return;
+        if (X.isHost) {
+          if (data.t === 'tpDash') dash('g');
+          if (data.t === 'tpAim') {
+            const p = data.point;
+            target.g = p ? { x: clamp(N(p.x, .5), 0, 1), y: clamp(N(p.y, .5), 0, 1) } : null;
+          }
+          return;
+        }
+        if (data.t !== 'tpState' || !Number.isInteger(data.seq) || data.seq <= guestSeq || !Array.isArray(data.tanks)
+          || !Array.isArray(data.wins) || !['ready', 'push', 'result'].includes(data.stage)) return;
+        guestSeq = data.seq;
+        const val = (n, max) => clamp(N(n, 0) | 0, 0, max);
+        st.stage = data.stage; st.frames = val(data.frames, length); st.delay = val(data.delay, 70);
+        st.round = clamp(N(data.round, 1) | 0, 1, rounds);
+        st.outcome = ['h', 'g', 'draw'].includes(data.outcome) ? data.outcome : '';
+        st.impact = val(data.impact, 12);
+        KK.forEach((k, i) => {
+          const p = data.tanks[i] || [];
+          st.tanks[k] = { x: clamp(N(p[0], .5), 0, 1), y: clamp(N(p[1], .5), 0, 1),
+            a: clamp(N(p[2], 0), -Math.PI, Math.PI), cooldown: val(p[3], 85), boost: val(p[4], 13) };
+          st.wins[k] = val(data.wins[i], rounds);
+        });
+      }
+
+      function draw() {
+        const w = c._w, mid = w / 2, nowRadius = w * ring(st.frames), unit = w * TANK_RADIUS;
+        ctx.fillStyle = '#101522'; ctx.fillRect(0, 0, w, w);
+        ctx.fillStyle = '#263945'; ctx.strokeStyle = '#eab76a'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(mid, mid, nowRadius, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#f1deab24'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(mid, mid, nowRadius * .55, 0, 2 * Math.PI); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(mid, mid - nowRadius); ctx.lineTo(mid, mid + nowRadius); ctx.stroke();
+        if (st.impact) {
+          ctx.fillStyle = `rgba(255,221,132,${st.impact / 40})`;
+          ctx.beginPath(); ctx.arc(w * (st.tanks.h.x + st.tanks.g.x) / 2, w * (st.tanks.h.y + st.tanks.g.y) / 2, unit * 1.15, 0, 2 * Math.PI); ctx.fill();
+        }
+        for (const k of KK) {
+          const tank = st.tanks[k], p = X.isHost ? tank : seen[k];
+          if (!X.isHost) { p.x += (tank.x - p.x) * .32; p.y += (tank.y - p.y) * .32; }
+          ctx.save(); ctx.translate(p.x * w, p.y * w); ctx.rotate(tank.a);
+          ctx.fillStyle = '#121922'; ctx.fillRect(-unit, -unit, unit * 1.9, unit * .46); ctx.fillRect(-unit, unit * .54, unit * 1.9, unit * .46);
+          ctx.fillStyle = k === 'h' ? '#62e6db' : '#ffd05c';
+          ctx.beginPath(); ctx.moveTo(-unit * .75, -unit * .65); ctx.lineTo(unit * .55, -unit * .65); ctx.lineTo(unit, 0);
+          ctx.lineTo(unit * .55, unit * .65); ctx.lineTo(-unit * .75, unit * .65); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#20303d'; ctx.fillRect(-unit * .3, -unit * .38, unit * .55, unit * .76);
+          if (tank.boost) { ctx.fillStyle = '#fff2c4'; ctx.fillRect(-unit * 1.45, -unit * .12, unit * .55, unit * .24); }
+          ctx.restore();
+        }
+        const status = st.stage === 'result' ? st.outcome === 'draw' ? 'Draw' : `${nm(st.outcome)} takes the round` :
+          st.stage === 'ready' ? 'Ready' : `${Math.max(0, Math.ceil((length - st.frames) / 60))}s`;
+        ctx.textAlign = 'center'; ctx.fillStyle = '#e9edf2'; ctx.font = 'bold 13px system-ui';
+        if (st.stage !== 'push') ctx.fillText(status, mid, w * .92);
+        const markup = `<span>${esc(nm('h'))} <b>${st.wins.h}</b></span><span>Round ${st.round}/${rounds} · ${esc(status)}</span><span><b>${st.wins.g}</b> ${esc(nm('g'))}</span>`;
+        if (markup !== hudText) { hudText = markup; hud.innerHTML = markup; }
+        for (const button of buttons) {
+          const k = button.dataset.tankDash, cooldown = st.tanks[k].cooldown;
+          button.disabled = st.stage !== 'push' || cooldown > 0;
+          const label = (X.solo ? nm(k) + ' · ' : '') + (cooldown ? `Dash ${(cooldown / 60).toFixed(1)}s` : 'Dash');
+          if (button.textContent !== label) button.textContent = label;
+        }
+      }
+      const stop = X.isHost ? clockSim(X, 0, tick, draw) : cosLoop(X, () => {}, draw);
+      window.addEventListener('resize', fit);
+      return { onPeer, destroy() { stop(); window.removeEventListener('resize', fit); } };
     },
     mark: () => '🚙',
   };

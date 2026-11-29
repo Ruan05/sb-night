@@ -46,7 +46,7 @@ try {
  await click(p,'.request-picker summary');await click(p,'[data-a=maxdare][data-val=video]');await hand(p);
  assert.equal(await p.evaluate(()=>__hm.S.forfeit.chosen),null);
  await click(p,'[data-a=specialVote][data-val=no]');await hand(p);await click(p,'[data-a=skip]');
- await hand(p);await click(p,'[data-a=stake][data-val=up]');await hand(p);await click(p,'[data-a=stake][data-val=stay]');
+ await click(p,'[data-a=pointsHeat]');await hand(p);await click(p,'[data-a=stake][data-val=up]');await hand(p);await click(p,'[data-a=stake][data-val=stay]');
  await win(p);await click(p,'[data-a=skip]');
  assert.equal(await hPts(p),6);assert.equal(await p.evaluate(()=>__hm.S.lvl),0);
  log('Mild start, automatic media availability, exclusions and win points');
@@ -55,7 +55,6 @@ try {
  for(let i=0;i<2;i++){await hand(p);await click(p,'[data-a=stake][data-val=up]');}
  assert.equal(await hPts(p),6);assert.equal(await p.evaluate(()=>__hm.S.lvl),1);
  log('Two votes raise heat without spending points');
- await p.evaluate(()=>{__hm.S.heatOffered=100;}); // Keep the perk and arcade cases at this level.
 
  await win(p);await p.evaluate(()=>__hm.doAct({a:'maxdare',val:'next'}));await hand(p);
  await click(p,'[data-a=specialVote][data-val=yes]');
@@ -89,11 +88,11 @@ try {
  for(let i=0;i<120;i++){
   if(await q.evaluate(()=>__sb.S.card?.type==='media'))break;
   const used=await q.evaluate(()=>{
-   const click=(selector)=>{const el=document.querySelector(selector);if(!el)return false;el.click();return true;};
+   const click=(selector)=>{const el=document.querySelector(selector);if(!el||el.disabled)return false;el.click();return true;};
    if(click('[data-local=holder]'))return true;
    const vote=[...document.querySelectorAll('.vote')].find(el=>!el.querySelector('.sel'));
    if(vote){vote.querySelector('[data-val=y]').click();return true;}
-   return click('[data-a=heat][data-val=up]')||click('[data-a=go]')||click('[data-a=pick]')||click('[data-a=choose]')||click('[data-a=done]')||click('[data-a=skip]');
+   return click('[data-a=heat][data-val=up]')||click('[data-a=setOk]')||click('[data-a=confirm]')||click('[data-a=go]')||click('[data-a=pick]')||click('[data-a=choose]')||click('[data-a=done]')||click('[data-a=skip]');
   });
   if(!used)await q.waitForTimeout(50);
  }

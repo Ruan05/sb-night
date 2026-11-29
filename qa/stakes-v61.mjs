@@ -28,7 +28,8 @@ async function win(p){
  await hand(p);
 }
 async function resolveHeat(p, ballot) {
- if (await p.evaluate(() => __hm.S.phase) !== 'stakes') return;
+ if (!await select(p,'[data-a=pointsHeat]').count()) return;
+ await click(p,'[data-a=pointsHeat]');
  for (let i = 0; i < 2; i++) { await hand(p); await click(p, `[data-a=stake][data-val=${ballot}]`); }
 }
 const balance=p=>p.evaluate(()=>HMCards.swapsLeft(__hm.S.forfeit));

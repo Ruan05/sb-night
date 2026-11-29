@@ -68,6 +68,8 @@ try {
     if (s.forfeit.request?.level !== 0) throw Error('Legacy request escaped current heat');
   });
   await move(page, { a: 'skip' });
+  assert.equal((await hm(page)).phase, 'menu');
+  await click(page, '[data-a=pointsHeat]');
   const offer = await page.evaluate(() => __hm.S.stakes.id);
   await move(page, { a: 'stake', val: 'up', deal: 'old', as: 'h' });
   assert.equal(await page.evaluate(() => __hm.S.stakes.h), null);
@@ -109,12 +111,13 @@ try {
   assert.equal((await hm(page)).heat, heatBeforeEndingRule);
   await click(page, '[data-a=backplay]');
   for (const expected of [2, 3, 4]) {
-    for (let i = 0; i < 3 && (await hm(page)).phase === 'menu'; i++) {
+    for (let i = 0; i < 3 && !await page.locator('[data-a=pointsHeat]').count(); i++) {
       await match(page);
       if (await page.evaluate(() => __hm.S.forfeit.swapLimit === 1)) await move(page, { a: 'pause' });
       await move(page, { a: 'skip' });
     }
-    assert.equal((await hm(page)).phase, 'stakes');
+    assert.equal((await hm(page)).phase, 'menu');
+    await click(page, '[data-a=pointsHeat]');
     await both(page, 'stake');
     assert.equal((await hm(page)).level, expected);
   }
@@ -248,7 +251,8 @@ try {
   await click(host, '[data-a=go]');
   await guest.waitForFunction(() => __hm.S.phase === 'result');
   await click(guest, '[data-a=skip]');
-  await host.waitForFunction(() => __hm.S.phase === 'stakes');
+  await host.waitForFunction(() => __hm.S.phase === 'menu');
+  await click(host, '[data-a=pointsHeat]');
   await guest.waitForFunction(() => __hm.S.phase === 'stakes');
   await click(host, '[data-a=stake][data-val=up]');
   const version = await host.evaluate(() => __hm.S.v);

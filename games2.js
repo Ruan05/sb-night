@@ -251,38 +251,54 @@
     mark: () => '💞',
   };
 
-  // ======================= CUP PONG (GamePigeon-style) =======================
-  const CUPS = [[0.5, 0.12], [0.41, 0.2], [0.59, 0.2], [0.32, 0.28], [0.5, 0.28], [0.68, 0.28]];
-  const CR = 0.06;
+  // ======================= BEER PONG =======================
+  const LEGACY_CUPS = [[0.5, 0.12], [0.41, 0.2], [0.59, 0.2], [0.32, 0.28], [0.5, 0.28], [0.68, 0.28]];
+  const PONG_CUPS = [[0.5, 0.19], [0.33, 0.32], [0.67, 0.32], [0.22, 0.46], [0.78, 0.46]];
+  const pongRules = format => format === 'challenge' ? { cups: 5, shots: 8, radius: 0.072 } :
+    { cups: 3, shots: format === 'quick' ? 4 : 6, radius: 0.094 };
+  const remaining = cups => cups.filter(Boolean).length;
+  const trackShots = g => g.attempts || (g.attempts = { h: 0, g: 0 });
   G2.pong = {
-    name: 'Cup Pong', emoji: '🥤', desc: 'Swipe up to throw. Every cup you sink = they pay. 2 throws a turn.',
-    init(g) { g.cups = { h: [1, 1, 1, 1, 1, 1], g: [1, 1, 1, 1, 1, 1] }; g.throws = 0; g.hits = 0; g.last = null; g.event = null; },
+    name: 'Beer Pong', emoji: '🥤', desc: 'Three cups each. Swipe through a cup to sink it. Six throws per player.', formats: true,
+    init(g) {
+      const { cups } = pongRules(g.format);
+      g.cups = { h: Array(cups).fill(1), g: Array(cups).fill(1) };
+      trackShots(g); g.last = null; g.event = null;
+    },
     move(g, from, m) {
-      if (m.k !== 'throw') return false;
-      const { rnd, other, moment, nm } = H();
-      const dx = Math.max(-1, Math.min(1, +m.dx || 0)), dy = Math.max(-1.5, Math.min(0, +m.dy || 0));
-      const jit = () => (rnd(1000) / 1000 - 0.5) * 0.05;
-      const x = 0.5 + dx * 0.9 + jit(), y = 0.92 + dy * 0.75 + jit();
-      const foe = other(from), cups = g.cups[foe];
-      const hit = CUPS.findIndex(([cx, cy], i) => cups[i] && (x - cx) ** 2 + (y - cy) ** 2 < CR * CR);
-      g.last = { x, y, hit: hit >= 0, by: from }; g.throws++; g.event = null;
-      if (hit >= 0) { cups[hit] = 0; g.hits++; g.event = `Sunk a cup! ${moment(foe, 10)}`; }
-      if (!cups.some(Boolean)) { g.winner = from; return true; }
-      if (g.throws >= 2) {
-        if (g.hits >= 2) g.event = `🔥 Balls back! ${nm(from)} throws again.`; else g.turn = foe;
-        g.throws = 0; g.hits = 0;
+      if (m.k !== 'throw' || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return false;
+      const { other, moment } = H();
+      const foe = other(from), cups = g.cups[foe], attempts = trackShots(g);
+      const rules = pongRules(g.format), positions = cups.length === 6 ? LEGACY_CUPS : PONG_CUPS;
+      const x = Math.max(0, Math.min(1, m.x)), y = Math.max(0, Math.min(1, m.y));
+      if (attempts[from] >= rules.shots) return false;
+      const hit = positions.findIndex(([cx, cy], i) => cups[i] && (x - cx) ** 2 + (y - cy) ** 2 < rules.radius ** 2);
+      g.last = { x, y, hit: hit >= 0, by: from };
+      attempts[from]++;
+      if (hit >= 0) cups[hit] = 0;
+      g.event = hit >= 0 ? ('Cup sunk! ' + moment(foe, 10)).trim() : 'Miss';
+      const ownLeft = remaining(g.cups[from]), foeLeft = remaining(cups);
+      if (attempts[from] === attempts[foe] && (!ownLeft || !foeLeft || attempts[from] === rules.shots)) {
+        g.winner = ownLeft === foeLeft ? 'draw' : ownLeft > foeLeft ? from : foe;
+      } else {
+        g.turn = foe;
       }
       return true;
     },
     render(g, mine) {
-      const { esc, nm, other } = H(); const solo = H().mode === 'solo';
-      const me = solo ? g.turn : H().me, foe = other(me);
-      const target = solo ? other(g.turn) : (g.turn === me ? foe : me);
-      const cups = g.cups[target].map((a, i) => (a ? `<i class="cup" style="--x:${CUPS[i][0]};--y:${CUPS[i][1]}"></i>` : '')).join('');
-      const ball = g.last && g.last.by === other(target) ? `<i class="pball ${g.last.hit ? 'in' : ''}" style="--x:${Math.max(0, Math.min(1, g.last.x))};--y:${Math.max(0, Math.min(1, g.last.y))}"></i>` : '';
-      return `${g.event ? `<p class="notice big2">${esc(g.event)}</p>` : ''}
+      const { esc, nm, other } = H();
+      const target = g.last && g.winner ? other(g.last.by) : other(g.turn);
+      const positions = g.cups[target].length === 6 ? LEGACY_CUPS : PONG_CUPS;
+      const cups = g.cups[target].map((a, i) => a ? `<i class="cup" style="--x:${positions[i][0]};--y:${positions[i][1]}"></i>` : '').join('');
+      const ball = g.last && g.last.by === other(target)
+        ? `<i class="pball ${g.last.hit ? 'in' : ''}" style="--x:${Math.max(0, Math.min(1, g.last.x))};--y:${Math.max(0, Math.min(1, g.last.y))}"></i>` : '';
+      const { shots } = pongRules(g.format);
+      const attempts = g.attempts || { h: 0, g: 0 };
+      const score = ['h', 'g'].map(k => `<span>${esc(nm(k))}<b>${g.cups[other(k)].length - remaining(g.cups[other(k)])} sunk</b><small>${attempts[k]} / ${shots} throws</small></span>`).join('');
+      return `<div class="pong-score">${score}</div>
+        ${g.event ? `<p class="notice" role="status">${esc(g.event)}</p>` : ''}
         <div class="pongfield" ${mine ? 'data-swipe="pong"' : ''}>${cups}${ball}<i class="pstart">${mine ? '⚪' : ''}</i><span class="plab">${esc(nm(target))}’s cups</span></div>
-        <p class="muted small">${esc(nm('h'))} ${g.cups.h.filter(Boolean).length} cups · ${g.cups.g.filter(Boolean).length} cups ${esc(nm('g'))}${mine ? ` · throw ${g.throws + 1}/2 — swipe up from the ball` : ''}</p>`;
+        ${mine ? '<p class="muted small">Swipe up from the ball and release over a cup.</p>' : ''}`;
     },
     mark: () => '🥤',
   };
