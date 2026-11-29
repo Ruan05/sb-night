@@ -9,9 +9,9 @@
   const WN = 240, WAT = 0.93, WGR = 0.00045, SAMPLE = 4, KK = ['h', 'g'], PER = 3;
   // Weapons: R crater radius, D max damage, n starting ammo (-1 = unlimited)
   const WP = {
-    baz: { e: '🚀', l: 'Bazooka', n: -1, R: 0.075, D: 50, wind: 1, aim: 1 },
-    gren: { e: '💣', l: 'Grenade', n: -1, R: 0.07, D: 50, fuse: 360, aim: 1 },
-    clus: { e: '🎆', l: 'Cluster', n: 2, R: 0.06, D: 35, split: 1, aim: 1 },
+    baz: { e: '🚀', l: 'Bazooka', n: -1, R: 0.09, D: 50, wind: 1, aim: 1 },
+    gren: { e: '💣', l: 'Grenade', n: -1, R: 0.082, D: 50, fuse: 360, aim: 1 },
+    clus: { e: '🎆', l: 'Cluster', n: 2, R: 0.07, D: 35, split: 1, aim: 1 },
     shot: { e: '🔫', l: 'Shotgun', n: -1, R: 0.025, D: 25, aim: 1 },
     uzi: { e: '💨', l: 'Uzi burst', n: 2, burst: 1, aim: 1 },
     air: { e: '✈️', l: 'Airstrike', n: 1, R: 0.055, D: 30, tap: 1 },
@@ -19,7 +19,7 @@
     tele: { e: '🌀', l: 'Teleport', n: 1, tap: 1 },
     dyn: { e: '🧨', l: 'Dynamite', n: 1, R: 0.095, D: 70, fuse: 240, drop: 1, tap: 1 },
     mine: { e: '⚫', l: 'Mine', n: 2, tap: 1, mine: 1 },
-    love: { e: '💋', l: 'Love Bomb', n: 2, R: 0.045, D: 25, split: 1, love: 1, aim: 1 },
+    love: { e: '💋', l: 'Love Bomb', n: 2, R: 0.055, D: 25, split: 1, love: 1, aim: 1 },
   };
   const WK = Object.keys(WP), isW = w => WK.includes(w);
   const NAMES = ['Sir Wiggles', 'Captain Tease', 'Lil Squirm', 'Saucy Noodle', 'Wriggly Bits', 'Mr Wobble', 'Slinky Minx', 'Hot Noodle', 'Booty Worm', 'Nibbles', 'Spicy Spaghetti', 'Lady Slither'];
@@ -207,7 +207,7 @@
       const WNAME = { h: pool.slice(0, PER), g: pool.slice(PER, PER * 2) };
       const wname = (kk, i) => WNAME[kk][i] || 'Worm';
       const quick = X.g.format === 'quick', challenge = X.g.format === 'challenge';
-      const windRange = challenge ? 40 : 20;
+      const windRange = challenge ? 24 : 12;
       let W = null;
       if (X.isHost) {
         const rand = mulberry(N(X.g.seed, 1));
@@ -217,9 +217,9 @@
         const mk = x => ({ x: r4(x), y: r4(gAt(t, x)), hp: quick ? 65 : 100, alive: true });
         const ammo = {}; for (const kk of KK) { ammo[kk] = {}; for (const w of WK) ammo[kk][w] = WP[w].n; }
         const barrels = []; for (let i = 0; i < 3; i++) { const bx = 0.08 + rand() * 0.84; barrels.push([r4(bx), r4(gAt(t, bx))]); }
-        W = { t: t.map(r4), worms: { h: [spots[0], spots[2], spots[4]].map(mk), g: [spots[1], spots[3], spots[5]].map(mk) }, ammo, mines: [], barrels, crates: [], turn: X.g.turn === 'g' ? 'g' : 'h', wi: { h: 0, g: 0 }, wind: Math.round((rand() - 0.5) * windRange), wpn: 'baz', steps: 0, sg: 0, msg: 'Drag back from anywhere to aim, release to fire.', wat: WAT, shots: 0, sd: 0, seq: 0, fb: 0, lws: { h: 0, g: 0 } }; W.ro = { h: -1, g: -1 }; W.ro[W.turn] = 0;
+        W = { t: t.map(r4), worms: { h: [spots[0], spots[2], spots[4]].map(mk), g: [spots[1], spots[3], spots[5]].map(mk) }, ammo, mines: [], barrels, crates: [], turn: X.g.turn === 'g' ? 'g' : 'h', wi: { h: 0, g: 0 }, wind: Math.round((rand() - 0.5) * windRange), wpn: 'baz', steps: 0, sg: 0, msg: 'Drag back anywhere to aim — the dots trace the full flight, ✕ marks the impact. Release to fire.', wat: WAT, shots: 0, sd: 0, seq: 0, fb: 0, lws: { h: 0, g: 0 } }; W.ro = { h: -1, g: -1 }; W.ro[W.turn] = 0;
       }
-      const TURN = quick ? 18000 : 30000;
+      const TURN = quick ? 25000 : 45000;
       let anim = null, pend = null, aim = null, over = false, dl = Date.now() + TURN, pz = 0, shake = 0, parts = [], floats = [];
       const wat = () => (W ? N(W.wat, WAT) : WAT);
       const tleft = () => Math.max(0, Math.ceil((dl - (pz || Date.now())) / 1000));
@@ -627,16 +627,28 @@
           ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.4; ctx.beginPath();
           ctx.moveTo(cx - L * 0.55, 26); ctx.lineTo(cx - L * 0.55 + Math.sign(L) * 5, 26); ctx.stroke();
         } else { ctx.strokeStyle = 'rgba(23,94,160,.85)'; ctx.lineWidth = 2.5; ctx.strokeText('calm', cx, 24); ctx.fillStyle = '#fff'; ctx.fillText('calm', cx, 24); }
-        // aim + trajectory preview (first 25% of the path)
+        // aim + trajectory preview: the whole flight to first impact, wind included, with an
+        // impact marker — aiming blind was the single biggest difficulty. Bouncy payloads
+        // (grenade, cluster, sheep) still keep their post-impact uncertainty: the preview
+        // stops at the first touch, so bounces and splits stay a genuine read.
         if (aim && W && myTurn() && WP[W.wpn].aim) {
           const wm = cur(), v = aimVec();
           if (v.len > 0.01) {
             const [vx, vy] = launch(W.wpn, v.ang, v.pow), p = { k: W.wpn, x: wm.x, y: wm.y - 0.04, vx, vy, wind: WP[W.wpn].wind }, path = [];
             for (let s = 0; s < 900; s++) { stepProj(p, wind); if (p.x < 0 || p.x > 1 || p.y > 1 || p.y >= gAt(W.t, p.x)) break; path.push([p.x, p.y]); }
-            const show = W.wpn === 'baz' || W.wpn === 'gren' ? Math.ceil(path.length * 0.25) : Math.min(path.length, 20);
             ctx.fillStyle = 'rgba(255,255,255,.85)';
-            for (let s = 0; s < show; s += 4) { ctx.beginPath(); ctx.arc(path[s][0] * w, path[s][1] * h, 2, 0, 7); ctx.fill(); }
+            for (let s = 0; s < path.length; s += 4) { ctx.beginPath(); ctx.arc(path[s][0] * w, path[s][1] * h, 2, 0, 7); ctx.fill(); }
+            const end = path.at(-1);
+            if (end) {
+              ctx.strokeStyle = 'rgba(255,90,90,.95)'; ctx.lineWidth = 2.2;
+              ctx.beginPath();
+              ctx.moveTo(end[0] * w - 5, end[1] * h - 5); ctx.lineTo(end[0] * w + 5, end[1] * h + 5);
+              ctx.moveTo(end[0] * w + 5, end[1] * h - 5); ctx.lineTo(end[0] * w - 5, end[1] * h + 5);
+              ctx.stroke();
+            }
             ctx.fillStyle = `hsl(${120 - v.pow * 120},90%,55%)`; ctx.fillRect(8, h - 12, (w - 16) * v.pow, 5);
+            ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.font = '700 11px -apple-system,system-ui'; ctx.textAlign = 'center';
+            ctx.fillText(`${Math.round(v.ang * 180 / Math.PI)}° · ${Math.round(v.pow * 100)}%`, aim.s[0] * w, aim.s[1] * h - 14);
           }
         }
         ctx.restore();
