@@ -190,8 +190,9 @@
       S.plan[idx >= 0 ? idx : 0] = 'media';
     }
     S.swapsUsed = 0; S.round = 0; S.card = null; S.heat = null; S.splash = splash || 'new';
-    // Carried house rules are re-confirmed by both players when a new set starts.
-    S.setOk = (S.rules || []).length ? { h: false, g: false } : null;
+    const rule = HMCards.takeHeatRule(S, nos(), rnd);
+    if (rule) S.rules = (S.rules || []).filter(r => !r.pending).concat({ ...rule, id: token(), left: Math.min(2, n) }).slice(-MAX_RULES);
+    S.setOk = (S.rules || []).length ? { h: false, g: false, id: token() } : null;
     S.phase = 'set';
   }
   function nextRound(rule, cid, earnedHeat = 0) {
@@ -259,6 +260,7 @@
         if (S.phase === 'set') {
           if (S.setOk && (S.rules || []).length && !(S.setOk.h && S.setOk.g)) return;
           S.setOk = null;
+          for (const rule of S.rules || []) rule.pending = false;
           if (!S.noStakes && !S.matchedLvls.includes(S.lvl)) { S.matchedLvls.push(S.lvl); dealCard('match'); S.phase = 'match'; }
           else nextRound();
         } else if (S.phase === 'match' && c.revealed) nextRound();
@@ -292,7 +294,8 @@
         if (S.paused || S.phase !== 'round' || !c?.ok || a.cid !== c.id || c.ok[from]) return;
         c.ok[from] = true; break;
       case 'setOk':
-        if (S.phase !== 'set' || !S.setOk || S.setOk[from]) return;
+        if (S.paused || S.phase !== 'set' || !S.setOk || S.setOk[from]) return;
+        if (S.rules.some(r => r.pending) && a.cid !== S.setOk.id) return;
         S.setOk[from] = true; break;
       case 'endRule':
         if (!['set', 'round', 'match'].includes(S.phase)) return;
@@ -503,7 +506,8 @@
     const meter = inGame() ? `<div class="meter"><b>${S.score} session pts</b></div>` : '';
     const heat = inGame() && !S.noStakes ? HMCards.heatReadout('burn', S.heatPoints ?? 0, S.lvl, LEVELS) : '';
     const foot = inGame() ? `<footer><button class="pausebtn" data-a="pause">🕊️ Pause</button></footer>` : '';
-    const rules = inGame() && S.rules && S.rules.length ? `<div class="rules">${S.rules.map(r => `<span class="badge">📌 ${esc(r.t)} <b>${r.left | 0}</b></span>`).join('')}</div>` : '';
+    const active = inGame() && S.phase !== 'set' ? (S.rules || []).filter(r => !r.pending) : [];
+    const rules = active.length ? `<div class="rules">${active.map(r => `<span class="badge">📌 ${esc(r.t)} <b>${r.left | 0}</b></span>`).join('')}</div>` : '';
     $app.innerHTML = `<header>${meter}${heat}${rules}</header><main class="${cls || ''}">${inner}</main>${foot}${S && S.paused ? pauseOverlay() : ''}`;
     tick();
   }
@@ -511,6 +515,7 @@
     return `<div class="overlay"><div class="sheet">
       <h2>Paused 🕊️</h2><p class="muted">No explanation needed. Pick what feels right.</p>
       <button class="btn" data-a="resume">Resume</button>
+      ${['round', 'match'].includes(S.phase) ? (S.rules || []).filter(r => !r.pending).map(r => `<button class="btn ghost end-rule" data-a="endRule" data-rid="${esc(r.id)}">End rule <small>${esc(r.t)}</small></button>`).join('') : ''}
       ${(S.phase === 'round' || (S.phase === 'match' && !S.card?.revealed)) ? `<button class="btn ghost" data-a="swap" data-cid="${esc(S.card?.id)}" ${HMCards.swapsLeft(S) ? '' : 'disabled'}>${HMCards.swapLabel(S,'Swap card')}</button>` : ''}
       ${S.lvl > 0 ? `<button class="btn ghost" data-a="cool">Cool down a level</button>` : ''}
       <button class="btn ghost" data-a="cuddle">${S.noStakes ? 'Wind down' : 'End with a cuddle'}</button></div></div>`;
@@ -605,9 +610,10 @@
   function rulesGate() {
     if (!S.setOk || !(S.rules || []).length) return '';
     const voters = mode === 'solo' ? ['h', 'g'] : [me];
-    return `<div class="rules-gate"><p class="lbl">Carried house rules</p><ul class="rule-list">${S.rules.map(r => `<li data-rule="${esc(r.id)}"><span>${esc(r.t)}</span><small>${r.left | 0} round${r.left === 1 ? '' : 's'} left</small>
-      <button class="chip" data-a="endRule" data-rid="${esc(r.id)}">End rule</button></li>`).join('')}</ul>
-      ${voters.map(k => S.setOk[k] ? `<span class="chip sel">✓ ${esc(nm(k))} is in</span>` : `<button class="btn ghost" data-a="setOk" data-as="${k}">${mode === 'solo' ? esc(nm(k)) + ': keep them' : 'Keep them'}</button>`).join('')}</div>`;
+    const newRule = S.rules.find(r => r.pending);
+    return `<div class="rules-gate"><p class="lbl">${newRule ? esc(LEVELS[newRule.heatLevel].name) + ' house rule' : 'Carried house rules'}</p><ul class="rule-list">${S.rules.map(r => `<li data-rule="${esc(r.id)}"><span>${esc(r.t)}</span><small>${r.pending ? 'optional · ' : ''}${r.left | 0} round${r.left === 1 ? '' : 's'}</small>
+      <button class="chip" data-a="endRule" data-rid="${esc(r.id)}">${r.pending ? 'Skip rule' : 'End rule'}</button></li>`).join('')}</ul>
+      ${voters.map(k => S.setOk[k] ? `<span class="chip sel">✓ ${esc(nm(k))} is in</span>` : `<button class="btn ghost" data-a="setOk" data-cid="${esc(S.setOk.id)}" data-as="${k}">${mode === 'solo' ? esc(nm(k)) + ': keep them' : 'Keep them'}</button>`).join('')}</div>`;
   }
 
   function match() {
@@ -766,7 +772,7 @@
     if (!Array.isArray(s.matches)) s.matches = [];
     if (!s.players || !s.players.h || !s.players.g) s.players = { h: {}, g: {} };
     ['h', 'g'].forEach(k => { const x = s.players[k].sex; s.players[k].sex = x === 'm' || x === 'f' ? x : null; });
-    s.rules = Array.isArray(s.rules) ? s.rules.filter(r => r && typeof r.t === 'string').map(r => ({ id: String(r.id || ''), t: r.t, left: num(r.left) })) : [];
+    s.rules = Array.isArray(s.rules) ? s.rules.filter(r => r && typeof r.t === 'string').map(r => ({ id: String(r.id || ''), t: r.t, left: num(r.left), pending: r.pending === true, heatLevel: lv(r.heatLevel) })) : [];
     ['played', 'lastWild'].forEach(k => { s[k] = num(s[k]); });
     if (s.timer) s.timer = { end: num(s.timer.end), sec: num(s.timer.sec) };
     s.pausedLeft = num(s.pausedLeft);

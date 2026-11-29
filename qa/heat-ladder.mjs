@@ -38,6 +38,9 @@ async function match(page, practice = false) {
   await page.evaluate(practice => {
     const s = __hm.S;
     __hm.doAct({ a: 'start', id: 'ttt', as: s.chooser, k: practice ? 'practice' : null });
+    if (s.phase === 'rules') {
+      for (const as of ['h', 'g']) __hm.doAct({ a: 'ruleOk', val: 'keep', deal: s.ruleOk.id, as });
+    }
     for (const i of [0, 3, 1, 4, 2]) __hm.doAct({ a: 'mv', i, as: s.g.turn });
     __hm.doAct({ a: 'go' });
   }, practice);
@@ -87,6 +90,23 @@ try {
   await click(page, '[data-a=pointsHeat]');
   await both(page, 'stake');
   assert.deepEqual(await hm(page), { phase: 'menu', level: 1, heat: 8, bank: 8 });
+  await page.evaluate(() => __hm.doAct({ a: 'start', id: 'ttt', as: __hm.S.chooser }));
+  assert.equal((await hm(page)).phase, 'rules');
+  assert.match(await page.locator('main .kicker').innerText(), /Flirty house rule/i);
+  assert.equal(await page.locator('#activeRules').innerText(), '');
+  await click(page, '[data-a=ruleOk][data-val=keep][data-as=h]');
+  assert.equal((await hm(page)).phase, 'rules');
+  await page.reload();
+  await click(page, '[data-local=resumeSolo]');
+  await click(page, '[data-a=ruleOk][data-val=keep][data-as=g]');
+  assert.equal((await hm(page)).phase, 'play');
+  assert.match(await page.locator('#activeRules').innerText(), /this game/);
+  const heatBeforeEndingRule = (await hm(page)).heat;
+  await click(page, '[data-a=pause]');
+  await click(page, '[data-a=endRule]');
+  assert.equal(await page.locator('#activeRules').innerText(), '');
+  assert.equal((await hm(page)).heat, heatBeforeEndingRule);
+  await click(page, '[data-a=backplay]');
   for (const expected of [2, 3, 4]) {
     for (let i = 0; i < 3 && (await hm(page)).phase === 'menu'; i++) {
       await match(page);
@@ -153,6 +173,22 @@ try {
     assert.equal((await sb(slow)).level, expected);
   }
   assert.ok((await sb(slow)).heat >= 12);
+  await slow.evaluate(() => {
+    const s = __sb.S;
+    s.round = s.plan.length;
+    s.lastWild = s.played;
+    __sb.doAct({ a: 'skip' });
+  });
+  assert.equal((await sb(slow)).phase, 'set');
+  assert.match(await slow.locator('.rules-gate .lbl').innerText(), /XXX house rule/i);
+  assert.equal(await slow.locator('[data-a=go]').isDisabled(), true);
+  const beforeRule = await sb(slow);
+  await click(slow, '[data-a=setOk][data-as=h]');
+  assert.equal(await slow.locator('[data-a=go]').isDisabled(), true);
+  await click(slow, '.rules-gate [data-a=endRule]');
+  assert.equal(await slow.locator('[data-a=go]').isEnabled(), true);
+  assert.deepEqual(await sb(slow), beforeRule);
+  assert.equal(await slow.locator('.rules').count(), 0);
   await burn(slow, { a: 'cool' });
   assert.equal((await sb(slow)).level, 3);
   await slow.close();
@@ -164,7 +200,17 @@ try {
   }
   assert.equal((await sb(quiet)).heat, 0);
   assert.equal(await quiet.locator('.heat-progress').count(), 0);
+  assert.equal(await quiet.evaluate(() => HMCards.takeHeatRule({ noStakes: true, lvl: 4 }, new Set(), () => 0)), null);
+  assert.deepEqual(await quiet.evaluate(() => {
+    const state = { lvl: 0 };
+    return LEVELS.slice(1).map((level, index) => {
+      state.lvl = index + 1;
+      const rule = HMCards.takeHeatRule(state, new Set(['role', 'kissing', 'strip']), () => 0);
+      return [rule.heatLevel, rule.tags || [], HMCards.takeHeatRule(state, new Set(), () => 0)];
+    });
+  }), [[1, [], null], [2, [], null], [3, [], null], [4, [], null]]);
   await quiet.close();
+  console.log('PASS heat rules appear once per tier, honor exclusions, require both approvals, and can be skipped or ended free');
   console.log('PASS both ladders, in-round warmth, earned thresholds, decline, cooldown, reload, no spending, no instant Max, quiet play');
 } finally {
   await web.close();
@@ -187,7 +233,7 @@ try {
   }
   await host.waitForFunction(() => __hm.S.phase === 'menu');
   const chooser = await host.evaluate(() => __hm.S.chooser) === 'h' ? host : guest;
-  await click(chooser, '[data-a=start][data-id=ttt]');
+  await click(chooser, '.gcard[data-a=start][data-id=ttt]');
   await guest.waitForFunction(() => __hm.S.phase === 'play');
   for (const i of [0, 3, 1, 4, 2]) {
     const actor = await host.evaluate(() => __hm.S.g.turn) === 'h' ? host : guest;
@@ -209,7 +255,18 @@ try {
   await guest.waitForFunction(() => __hm.S.lvl === 1);
   assert.deepEqual(await hm(host), { phase: 'menu', level: 1, heat: 4, bank: 4 });
   assert.deepEqual(await hm(guest), await hm(host));
-  console.log('PASS two phones share progress while ballots stay private until resolved');
+  const nextChooser = await host.evaluate(() => __hm.S.chooser) === 'h' ? host : guest;
+  await click(nextChooser, '.gcard[data-a=start][data-id=ttt]');
+  await guest.waitForFunction(() => __hm.S.phase === 'rules');
+  await click(host, '[data-a=ruleOk][data-val=keep]');
+  await host.waitForFunction(() => __hm.S.ruleOk.h === true);
+  await guest.waitForFunction(() => __hm.S.ruleOk.h === true);
+  assert.equal((await hm(guest)).phase, 'rules');
+  await click(guest, '[data-a=ruleOk][data-val=drop]');
+  await guest.waitForFunction(() => __hm.S.phase === 'play');
+  assert.equal(await guest.evaluate(() => __hm.S.rules.length), 0);
+  assert.equal((await hm(host)).heat, 4);
+  console.log('PASS two phones share progression and either player can decline a new rule');
 } finally {
   await chromiumBrowser.close();
 }

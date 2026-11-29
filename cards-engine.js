@@ -99,8 +99,16 @@
     </div>`;
   }
 
+  function takeHeatRule(state, banned, rnd) {
+    if (state.noStakes || !state.lvl || state.heatRuleLevels?.includes(state.lvl)) return null;
+    const pool = (window.EVENING?.heatRules[state.lvl] || []).filter(rule => !(rule.tags || []).some(tag => banned.has(tag)));
+    if (!pool.length) return null;
+    state.heatRuleLevels = [...(state.heatRuleLevels || []), state.lvl];
+    return { ...pool[rnd(pool.length)], heatLevel: state.lvl, pending: true };
+  }
+
   const SWAP_LIMIT = 3;
   const swapsLeft = round => Math.max(0, SWAP_LIMIT - (Number.isInteger(round?.swapsUsed) ? Math.max(0,round.swapsUsed) : 0));
   const swapLabel = (round, label) => swapsLeft(round) ? `${label} · ${swapsLeft(round)} left` : 'No swaps left';
-  window.HMCards = { heatReady, heatReadout, swapsLeft, swapLabel, KINDS, norm, draw, softer, isMedia, hash, migratePlayer, hiddenTags, defaultOff, SCHEMA: 6 };
+  window.HMCards = { heatReady, heatReadout, takeHeatRule, swapsLeft, swapLabel, KINDS, norm, draw, softer, isMedia, hash, migratePlayer, hiddenTags, defaultOff, SCHEMA: 6 };
 })();

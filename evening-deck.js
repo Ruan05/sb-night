@@ -72,7 +72,34 @@
     card('Each make one specific request. Pick one to try together first and keep the other for later.', 60),
     card('Decide whether you want hands, lips, or words next. Give the other person a precise place and pace. You can swap your answer anytime.', 75),
   ];
-  window.EVENING = { dares, truth, choices, wilds };
+  const heatRules = [
+    [],
+    [
+      { t: 'The first person to score or finish a turn picks who gives the first compliment at the next break.' },
+      { t: 'At the first break, ask for a cheek kiss or a hand squeeze. Your partner chooses.', tags: ['kissing'] },
+      { t: 'At the first break, lean close and whisper one thing about your partner that makes you smile.' },
+      { t: 'At the first break, spend ten seconds holding hands and keeping eye contact.' },
+    ],
+    [
+      { t: 'The next completed turn earns a slow kiss at the break if you both want it. Take turns choosing the pace.', tags: ['kissing'] },
+      { t: 'At the first break, each name a place above the collarbone you’d enjoy being kissed.', tags: ['kissing'] },
+      { t: 'At the first break, sit close and show your partner how you like their hand to rest on your waist.' },
+      { t: 'At the first break, whisper one thing you’d like to try together. Pick one idea you both like.' },
+    ],
+    [
+      { t: 'The first person to score or finish a turn chooses who leads at the next break. Take turns guiding your partner’s hand for up to 20 seconds each.' },
+      { t: 'At the first break, act like strangers who have been flirting all night. Ask each other for one thing in character.', tags: ['role'] },
+      { t: 'At the first break, offer a slow kiss somewhere you each choose. Agree on the spot first.', tags: ['kissing'] },
+      { t: 'At the first break, pick one item of your own clothing to remove slowly, or choose to keep it on.', tags: ['strip'] },
+    ],
+    [
+      { t: 'At the first break, take 60 seconds for an intimate position you both choose. Switch who leads halfway if you both want to.' },
+      { t: 'At the first break, each say what you want more of, where you want their hands, and when to stop. Try one shared idea for up to 60 seconds.' },
+      { t: 'At the first break, take turns setting the pace for a 60-second make-out. The other person can ask for slower or stop at any time.', tags: ['kissing'] },
+      { t: 'At the first break, choose a shared fantasy and act out its opening for up to a minute. Agree on one boundary before you begin.', tags: ['role'] },
+    ],
+  ];
+  window.EVENING = { dares, truth, choices, wilds, heatRules };
   if (window.CARDKIT) { dares.forEach((L, lv) => CARDKIT.finish(L, { lv, prefix: 'ev-dare' + lv })); CARDKIT.finish(wilds, { kind: 'wild', prefix: 'ev-wild' }); }
 
   // v6 partner requests & intermissions. {M} asks, {P} is asked. One clear stopping point each.

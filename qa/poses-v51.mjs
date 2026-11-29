@@ -20,7 +20,7 @@ async function solo(p, excluded) {
     await sel(p,'[data-local=holder]').waitFor(); await hand(p); await ready(p,name,name==='Anna'?excluded:null);
   }
   await p.evaluate(()=>{
-    const S=__hm.S; S.lvl=2;
+    const S=__hm.S; S.lvl=2; __hm.S.heatRuleLevels=[2];
     __hm.doAct({a:'start',id:'ttt',as:S.chooser});
     for (const i of (S.g.turn==='h'?[0,3,1,4,2]:[0,3,1,4,8,5])) __hm.doAct({a:'mv',i,as:S.g.turn});
     __hm.doAct({a:'go'});
@@ -68,7 +68,7 @@ try {
   await ready(a,'Ruan'); await ready(b,'Anna');
   await a.waitForFunction(()=>__hm.S.phase==='menu');
   const chooser=await a.evaluate(()=>__hm.S.chooser)==='h'?a:b;
-  await a.evaluate(()=>{__hm.S.lvl=2;});
+  await a.evaluate(()=>{__hm.S.lvl=2; __hm.S.heatRuleLevels=[2];});
   await click(chooser,'.gcard[data-id=ttt]');
   await b.waitForFunction(()=>__hm.S.phase==='play');
   const start=await a.evaluate(()=>__hm.S.g.turn);

@@ -23,7 +23,7 @@ async function win(p){
   const S=__hm.S;
   __hm.doAct({a:'start',id:'ttt',as:S.chooser});
   // v6: carried rules are re-confirmed by both players before the next match starts.
-  if(S.phase==='rules'){__hm.doAct({a:'ruleOk',val:'keep',as:'h'});__hm.doAct({a:'ruleOk',val:'keep',as:'g'});}
+  if(S.phase==='rules'){__hm.doAct({a:'ruleOk',val:'keep',as:'h',deal:S.ruleOk.id});__hm.doAct({a:'ruleOk',val:'keep',as:'g',deal:S.ruleOk.id});}
   const seq=S.g.turn==='h'?[0,3,1,4,2]:[0,3,1,4,8,5];
   for(const i of seq)__hm.doAct({a:'mv',i,as:S.g.turn});
   __hm.doAct({a:'go'});

@@ -456,6 +456,11 @@
   const consented = F => !F?.ok || (F.ok.h && F.ok.g);
   function activeRules() { return (S.rules || []).filter(r => r && r.t); }
   function beginGame(p) {
+    if (p.k !== 'practice' && !S.noStakes) {
+      for (const rule of activeRules().filter(r => r.pending)) {
+        rule.pending = false; rule.at = S.played; rule.until = S.played + 1;
+      }
+    }
     if (p.k === 'next' && S.playlist) S.playlist.next++;
     S.wild = null; S.gameId = p.id; S.g = { turn: S.chooser, winner: null, id: token().slice(0, 8),
       quiet: S.noStakes || p.k === 'practice', format: FORMATTED.has(p.id) && Object.hasOwn(FORMATS, p.val) ? p.val : 'classic' }; GAMES[p.id].init(S.g);
@@ -472,7 +477,7 @@
   function endGame() {
     applyHeatMigration(S);
     const w = S.g.winner; S.played++;
-    S.rules = (S.rules || []).filter(r => r.night || (r.until != null ? r.until > S.played : r.at >= S.played));
+    S.rules = (S.rules || []).filter(r => r.pending || r.night || (r.until != null ? r.until > S.played : r.at >= S.played));
     S.history.push({ id: S.gameId, w });
     for (const k of ['h', 'g']) addPoints(k, w === 'draw' ? 2 : w === k ? 3 : 1);
     if (neutral()) {
@@ -506,9 +511,9 @@
     S.phase = 'result'; S.timer = null;
   }
 
-  const NONIDEMPOTENT = ['soft', 'start', 'playlist', 'bonus', 'pointsPrize', 'pointsHeat', 'poseOpen', 'poseVote', 'poseNext', 'poseBack', 'backplay', 'choose', 'maxdare', 'specialVote', 'skip', 'done', 'swap', 'cool', 'cuddle', 'finish', 'menu', 'mv', 'go'];
+  const NONIDEMPOTENT = ['soft', 'start', 'playlist', 'bonus', 'pointsPrize', 'pointsHeat', 'poseOpen', 'poseVote', 'poseNext', 'poseBack', 'backplay', 'endRule', 'choose', 'maxdare', 'specialVote', 'skip', 'done', 'swap', 'cool', 'cuddle', 'finish', 'menu', 'mv', 'go'];
   function act(from, a) {
-    if (!S || (S.paused && !['resume', 'swap', 'cool', 'cuddle', 'skip', 'rtEnd', 'backplay'].includes(a.a))) return;
+    if (!S || (S.paused && !['resume', 'swap', 'cool', 'cuddle', 'skip', 'rtEnd', 'backplay', 'endRule'].includes(a.a))) return;
     if (a.sv != null && a.sv !== S.v && NONIDEMPOTENT.includes(a.a) && !(a.a === 'mv' && S.gameId && GAMES[S.gameId].simul)) return;
     const P = S.players[from], F = S.forfeit;
     if ((F?.poseOffer || F?.pose != null) && ['choose','maxdare','bonus','specialVote','timer','double','mercy'].includes(a.a)) return;
@@ -551,14 +556,18 @@
           if (!list || list[S.playlist.next] !== a.id) return;
         }
         const pending = { id: a.id, k: a.k || null, val: a.val || null };
-        // Carried rules are re-confirmed by both players before the next match starts.
-        if (activeRules().length && !S.noStakes && a.k !== 'practice') {
-          S.pending = pending; S.ruleOk = { h: false, g: false }; S.phase = 'rules'; S.notice = ''; break;
+        if (!S.noStakes && a.k !== 'practice') {
+          const rule = HMCards.takeHeatRule(S, nos(), rnd);
+          if (rule) S.rules = [...activeRules().filter(r => !r.pending), { ...rule, id: token() }];
+          if (activeRules().length) {
+            S.pending = pending; S.ruleOk = { h: false, g: false, id: token() }; S.phase = 'rules'; S.notice = ''; break;
+          }
         }
         beginGame(pending); break;
       }
       case 'ruleOk': {
         if (S.phase !== 'rules' || !S.pending) return;
+        if (activeRules().some(r => r.pending) && a.deal !== S.ruleOk?.id) return;
         if (a.val === 'drop') {
           // Either player can end any carried rule here; it never comes back and costs nothing.
           const before = S.rules.length;
@@ -568,10 +577,13 @@
         } else if (a.val === 'back') {
           if (from !== S.chooser) return;
           S.phase = 'menu'; S.pending = null; S.ruleOk = null; break;
-        } else if (S.ruleOk[from]) return; else S.ruleOk[from] = true;
+        } else if (a.val !== 'keep' || S.ruleOk[from]) return; else S.ruleOk[from] = true;
         if (!activeRules().length || (S.ruleOk.h && S.ruleOk.g)) { const p = S.pending; S.pending = null; S.ruleOk = null; beginGame(p); }
         break;
       }
+      case 'endRule':
+        if (!inGame() || S.phase === 'rules' || !S.rules?.some(r => r.id === a.rid && !r.pending)) return;
+        S.rules = S.rules.filter(r => r.id !== a.rid); S.notice = 'Rule ended. No points change.'; break;
       case 'mv': {
         if (S.phase !== 'play' || S.paused || S.g.winner || (a.gid && a.gid !== S.g.id) || GAMES[S.gameId].rt) return;
         const G = GAMES[S.gameId];
@@ -739,7 +751,7 @@
         if (S.phase === 'stakes') { S.phase = 'menu'; S.stakes = null; }
         if (S.phase === 'rules') { S.phase = 'menu'; S.pending = null; S.ruleOk = null; }
         break;
-      case 'cuddle': S.paused = false; S.cuddled = true; S.phase = 'final'; S.forfeit = null; S.timer = null; break;
+      case 'cuddle': S.paused = false; S.cuddled = true; S.phase = 'final'; S.forfeit = null; S.timer = null; S.rules = []; break;
       case 'finish': if (S.phase !== 'menu') return; S.phase = 'final'; break;
       case 'menu': if (S.phase !== 'final') return; S.phase = 'menu'; S.cuddled = false; break;
       default: return;
@@ -853,16 +865,22 @@
   const inGame = () => S && ['menu', 'rules', 'play', 'result', 'forfeit', 'stakes', 'dice'].includes(S.phase);
   function shell(inner, cls) {
     document.body.dataset.heat = S && !['lobby', 'setup'].includes(S.phase) ? LEVELS[S.lvl].hue : 'mild';
-    const rules = inGame() && S.rules && S.rules.length ? `<div class="rules">${S.rules.map(r => `<span>${esc(r.t)}${r.night ? ' · all night' : ' · ' + ((r.until || r.at + 1) - S.played > 1 ? ((r.until || r.at + 1) - S.played) + ' games' : 'this game')}</span>`).join('')}</div>` : '';
+    const rules = inGame() ? `<div class="rules" id="activeRules">${ruleBadges()}</div>` : '';
     const top = inGame() ? `<div class="meter">${S.noStakes ? '<b>Game only</b>' : ''}<b>${esc(nm('h'))} ${S.players.h.wins}–${S.players.g.wins} ${esc(nm('g'))}</b></div>` : '';
     const heat = inGame() && !S.noStakes ? HMCards.heatReadout('moves', S.heatPoints ?? 0, S.lvl, LEVELS) : '';
     const foot = inGame() && S.phase !== 'menu' ? `<footer><button class="pausebtn" data-a="pause">🕊️ Pause</button></footer>` : '';
     $app.innerHTML = `<header>${top}${heat}${rules}</header><main class="${cls || ''}">${inner}</main>${foot}<div id="ovl">${S && S.paused ? pauseOverlay() : ''}</div>`;
     tick();
   }
+  function ruleBadges() {
+    if (S.phase === 'rules' || (S.phase === 'play' && (S.g?.quiet || GAMES[S.gameId]?.rt))) return '';
+    return activeRules().filter(r => !r.pending).map(r => `<span>${esc(r.t)}${r.night ? ' · all night' :
+      ' · ' + ((r.until || r.at + 1) - S.played > 1 ? ((r.until || r.at + 1) - S.played) + ' games' : 'this game')}</span>`).join('');
+  }
   function pauseOverlay() {
     return `<div class="overlay"><div class="sheet"><h2>Paused 🕊️</h2><p class="muted">No explanation needed.</p>
       <button class="btn" data-a="resume">Resume</button>
+      ${S.phase === 'rules' ? '' : activeRules().filter(r => !r.pending).map(r => `<button class="btn ghost end-rule" data-a="endRule" data-rid="${esc(r.id)}">End rule <small>${esc(r.t)}</small></button>`).join('')}
       ${S.forfeit && ['forfeit', 'result'].includes(S.phase) ? '<button class="btn ghost" data-a="skip">Skip forfeit</button>' : ''}
       ${S.forfeit?.chosen && !S.forfeit.poseOffer && S.forfeit.pose == null && !S.forfeit.poseWaiting ? swapButton(S.forfeit, 'ghost') : ''}
       ${S.lvl > 0 || S.forfeit?.lv > S.lvl || S.forfeit?.request || S.rules?.length ? `<button class="btn ghost" data-a="cool">Lower the stakes</button>` : ''}
@@ -875,7 +893,11 @@
     document.body.classList.toggle('offline', mode === 'duo' && !!S && S.phase !== 'lobby' && !(bus && bus.open));
     if (rt && !(rtLive() && rt.gid === S.g.id)) { try { rt.destroy(); } catch (e) {} rt = null; }
     document.body.classList.toggle('rtmode', !!rt);
-    if (rt) { const o = document.getElementById('ovl'); if (o) o.innerHTML = S.paused ? pauseOverlay() : ''; return; }
+    if (rt) {
+      const overlay = document.getElementById('ovl');
+      if (overlay) overlay.innerHTML = S.paused ? pauseOverlay() : '';
+      return;
+    }
     if (!S) return landing();
     if (mode === 'solo') {
       me = soloWho();
@@ -1072,15 +1094,16 @@
   function rules() {
     const list = activeRules(), p = S.pending, G = p && GAMES[p.id];
     const live = !!G?.rt, ok = S.ruleOk || { h: false, g: false };
+    const newRule = list.find(r => r.pending), deal = esc(ok.id);
     const voters = mode === 'solo' ? ['h', 'g'] : [me];
-    shell(`<div class="center"><p class="kicker">Carried rules</p><h2>Still on for ${esc(G ? G.name : 'the next game')}?</h2>
+    shell(`<div class="center"><p class="kicker">${newRule ? esc(LEVELS[newRule.heatLevel].name) + ' house rule' : 'Carried rules'}</p><h2>Rules for ${esc(G ? G.name : 'the next game')}</h2>
       <p class="muted">${live ? 'Live game: do anything physical now, as an intermission. The board starts after you both confirm and never waits on a rule mid-race.' : 'Both of you confirm before the match starts. Either of you can end a rule. Ending one costs nothing.'}</p>
       ${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
-      <ul class="rule-list">${list.map(r => `<li data-rule="${esc(r.id)}"><span>${esc(r.t)}</span><small>${r.night ? 'all night' : ((r.until || r.at + 1) - S.played > 1 ? ((r.until || r.at + 1) - S.played) + ' games' : 'this game')}</small>
-        <button class="chip" data-a="ruleOk" data-val="drop" data-rid="${esc(r.id)}" data-as="${S.chooser}">End rule</button></li>`).join('')}</ul>
-      ${voters.map(k => ok[k] ? `<p class="chip sel">✓ ${esc(nm(k))} confirmed</p>` : `<button class="btn" data-a="ruleOk" data-val="keep" data-as="${k}">${mode === 'solo' ? esc(nm(k)) + ': keep them' : 'Keep them and start'}</button>`).join('')}
+      <ul class="rule-list">${list.map(r => `<li data-rule="${esc(r.id)}"><span>${esc(r.t)}</span><small>${r.pending ? 'optional · this game' : r.night ? 'all night' : ((r.until || r.at + 1) - S.played > 1 ? ((r.until || r.at + 1) - S.played) + ' games' : 'this game')}</small>
+        <button class="chip" data-a="ruleOk" data-val="drop" data-deal="${deal}" data-rid="${esc(r.id)}" data-as="${me}">${r.pending ? 'Skip rule' : 'End rule'}</button></li>`).join('')}</ul>
+      ${voters.map(k => ok[k] ? `<p class="chip sel">✓ ${esc(nm(k))} confirmed</p>` : `<button class="btn" data-a="ruleOk" data-val="keep" data-deal="${deal}" data-as="${k}">${mode === 'solo' ? esc(nm(k)) + ': keep them' : 'Keep them and start'}</button>`).join('')}
       ${mode !== 'solo' && ok[me] ? `<p class="muted small">Waiting for ${esc(nm(other(me)))}…</p>` : ''}
-      ${mode === 'solo' || me === S.chooser ? `<button class="btn link" data-a="ruleOk" data-val="back" data-as="${S.chooser}">Back to the games</button>` : ''}</div>`);
+      ${mode === 'solo' || me === S.chooser ? `<button class="btn link" data-a="ruleOk" data-val="back" data-deal="${deal}" data-as="${S.chooser}">Back to the games</button>` : ''}</div>`);
   }
   function dice() {
     const F = S.forfeit, dd = S.dd, D = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];

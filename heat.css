@@ -13,8 +13,22 @@
 .heat-current { font-size: .9rem; font-weight: 700; }
 .heat-next { color: var(--mut); font-size: .76rem; text-align: right; }
 .heat-progress progress {
-  accent-color: var(--accent, #f58bb7);
+  accent-color: var(--acc);
   grid-column: 1 / -1;
   height: .32rem;
   width: 100%;
+}
+
+#activeRules:empty { display: none; }
+
+.end-rule small {
+  display: block;
+  font-size: .78rem;
+  font-weight: 400;
+  margin-top: 3px;
+}
+
+.overlay .sheet {
+  max-height: 100dvh;
+  overflow-y: auto;
 }
