@@ -8,7 +8,7 @@
   const join = new URLSearchParams(location.search).has('join');
   const engines = ['content','cards-engine','forfeits','sexed','rtgames','games2','games3','worms','arcade','camera-prompts','evening-deck','pose-cards',
     'table-games','duel-games','bomber','tetris','match3','pac','arcade2','words',
-    'sports','word-bank','word-cards','micro-arena','net','night','game'];
+    'sports','word-bank','word-cards','micro-arena','net','night','twist','game'];
   const hadSession = key => { try { return !!JSON.parse(localStorage.getItem(key)); } catch (_) { return false; } };
   const play = document.createElement('template');
   play.innerHTML = `<main class="center landing arcade-landing">

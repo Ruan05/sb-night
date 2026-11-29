@@ -288,7 +288,7 @@
   const SOURCES = [
     ['HM_GAMES', 'rtgames.js'], ['HM_GAMES2', 'games2.js'], ['HM_GAMES3', 'games3.js'], ['HM_GAMES4', 'worms.js'], ['HM_GAMES5', 'arcade.js'],
     ['HM_TABLE_GAMES', 'table-games.js'], ['HM_GAMES6', 'duel-games.js'], ['HM_GAMES7', 'bomber.js'], ['HM_GAMES8', 'tetris.js'],
-    ['HM_GAMES9', 'match3.js'], ['HM_GAMES10', 'pac.js'], ['HM_GAMES11', 'arcade2.js'], ['HM_GAMES12', 'words.js'],
+    ['HM_GAMES9', 'match3.js'], ['HM_GAMES10', 'pac.js'], ['HM_GAMES11', 'arcade2.js'], ['HM_GAMES12', 'words.js'], ['HM_TWIST', 'twist.js'],
     ['HM_SPORTS', 'sports.js'], ['HM_WORD_CARDS', 'word-cards.js'], ['HM_MICRO', 'micro-arena.js'],
   ];
   // Renames applied before registration (source global → { old id: new id }). Empty today: every
@@ -300,7 +300,7 @@
   const VARIANTS = { basket: ['hoops', 'Turn-based shots'], bowling: ['bowl', 'Slider aim'], relay: ['gaunt', 'Live relay'] };
   // Retired or renamed ids (old saves, old playlists, old links) → current id.
   const ALIASES = { archery: 'arch', slice: 'fruit', cards: 'e8', words: 'whunt' };
-  const CATEGORY = { arch: 'skill', bowl: 'skill', hoops: 'skill', e8: 'table', whunt: 'party', wordle: 'party', gaunt: 'arcade' };
+  const CATEGORY = { arch: 'skill', bowl: 'skill', hoops: 'skill', e8: 'table', whunt: 'party', wordle: 'party', gaunt: 'arcade', twist: 'party' };
   const resolveId = id => { let k = id, n = 0; while (k && !Object.hasOwn(GAMES, k) && Object.hasOwn(ALIASES, k) && n++ < 5) k = ALIASES[k]; return k; };
   const DUPES = [];
   function register(id, G, src) {
@@ -318,7 +318,7 @@
   }
   for (const [id, [base, label]] of Object.entries(VARIANTS)) if (GAMES[id] && GAMES[base]) { GAMES[id].variantOf = base; GAMES[id].variant = label; }
   const ORDER = ['arch', 'bowl', 'golf', 'darts', 'hoops', 'fruit', 'tank', 'e8', 'whunt', 'wordle', 'gaunt', 'bomb', 'tet', 'match', 'pac', 'cross', 'jump',
-    'worms', 'lane', 'hill', 'flight', 'snake', 'g2048', 'stack', 'ring', 'ludo', 'pool', 'hockey', 'quick', 'draw', 'charades', 'quiz', 'pong', 'chess', 'keys',
+    'worms', 'lane', 'hill', 'flight', 'snake', 'g2048', 'stack', 'ring', 'ludo', 'pool', 'hockey', 'quick', 'draw', 'charades', 'twist', 'quiz', 'pong', 'chess', 'keys',
     'ship', 'c4', 'dots', 'memo', 'rps', 'pig', 'ttt', 'relay', 'basket', 'bowling'];
   const FORMATS = { quick: 'Quick', classic: 'Classic', challenge: 'Challenge' };
   const OC_FORMATTED = ['arch', 'bowl', 'e8', 'gaunt', 'bomb', 'tank', 'tet', 'match', 'pac', 'cross', 'jump', 'hoops', 'fruit', 'whunt', 'wordle'];
@@ -394,6 +394,9 @@
     const cats = shuffle(Object.keys(byCat));
     const plan = [], used = new Set();
     counts.forEach((n, act) => {
+      // a Twist & Touch interlude opens acts II and III — right after each heat-rises vote,
+      // so the new heat starts with your hands already where the story put them.
+      if (act > 0 && Object.hasOwn(GAMES, 'twist') && !(GAMES.twist.duoOnly && mode === 'solo')) plan.push({ id: 'twist', act, inter: 1 });
       for (let i = 0; i < n; i++) {
         let id = null;
         for (let c = 0; c < cats.length && !id; c++) {

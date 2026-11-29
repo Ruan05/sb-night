@@ -157,3 +157,6 @@ body.print-edition {background:#201c2b;}
 .night-game { background: #ffffff0d; border-radius: 10px; padding: 7px 10px; }
 .night-recap { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%; }
 .night-recap span { background: #ffffff12; border-radius: 9px; font-size: .85rem; padding: 4px 9px; }
+
+.twist-card { display: grid; gap: 4px; justify-items: center; padding: 14px 18px; width: 100%; }
+.twist-card span { color: var(--txt); font-size: 1.02rem; text-align: center; }

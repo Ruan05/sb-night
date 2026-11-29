@@ -22,7 +22,7 @@
       for (const item of plan) {
         if (item.act !== last) { rows += actHead(item.act); last = item.act; }
         const G = games[item.id] || {};
-        rows += `<span class="night-game">${G.emoji || '🎮'} ${G.name || item.id}${item.sudden ? ' · sudden death' : ''}</span>`;
+        rows += `<span class="night-game">${G.emoji || '🎮'} ${G.name || item.id}${item.sudden ? ' · sudden death' : item.inter ? ' · interlude' : ''}</span>`;
       }
       return `<p class="kicker">🌙 Game Night · ${plan.length} games</p>
         <h1>Three acts, one crown</h1>

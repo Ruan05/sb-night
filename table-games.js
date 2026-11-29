@@ -10,7 +10,7 @@
   const exactInt = (value, lo, hi) => Number.isInteger(value) && value >= lo && value <= hi;
 
   const darts = {
-    name: 'Neon Darts', emoji: '🎯', desc: 'Stop a moving sight on the bull. Precision decides the match.',
+    name: 'Neon Darts', emoji: '🎯', desc: 'Time the drifting sight on a quick two-axis sweep — the bull is small and the clock is honest.',
     init(g) {
       g.throws = { h: 0, g: 0 }; g.score = { h: 0, g: 0 };
       g.limit = counts(g.format, 3, 5, 5); g.shots = [];
@@ -26,8 +26,8 @@
     },
     move(g, from, a) {
       if (a.k !== 'throw' || !exactInt(a.x, 0, 100) || !exactInt(a.y, 0, 100)) return false;
-      const d = Math.hypot(a.x - 50, a.y - 50), bull = g.format === 'challenge' ? 4 : 7;
-      const score = d <= bull ? 50 : d <= 15 ? 30 : d <= 25 ? 20 : d <= 41 ? 10 : 0;
+      const d = Math.hypot(a.x - 50, a.y - 50), bull = g.format === 'challenge' ? 3 : 4;
+      const score = d <= bull ? 50 : d <= 11 ? 30 : d <= 18 ? 20 : d <= 32 ? 10 : 0;
       if (d <= bull) H().milestone(g, H().other(from), 'Bullseye');
       else if (Math.abs(d - 30) <= 3) H().milestone(g, H().other(from), 'Fire ring');
       g.shots.push({ x: a.x, y: a.y, by: from, score }); g.score[from] += score; g.throws[from]++;
@@ -39,7 +39,7 @@
       const last = g.shots.at(-1), fast = g.format === 'challenge';
       return `${scores(g, g.score)}<div class="table-board dartboard" ${mine ? 'data-dart-flick' : ''} role="img" aria-label="Dartboard with moving sight and previous throw">
         ${g.shots.slice(-6).map(s => dot('table-dot dart-' + s.by, s.x, s.y)).join('')}
-        ${mine ? `<span class="dart-sweep" style="--speed:${fast ? 860 : 1550}ms;--dir:${(g.shots.length + g.reverse) % 2 ? 'alternate-reverse' : 'alternate'}"><span class="dart-sight"></span></span>` : ''}
+        ${mine ? `<span class="dart-sweep" style="--speed:${fast ? 600 : 950}ms;--dir:${(g.shots.length + g.reverse) % 2 ? 'alternate-reverse' : 'alternate'}"><span class="dart-sight"></span></span>` : ''}
         </div><p>${last ? `Last dart · ${last.score} points · ` : ''}${g.shots.length}/${2 * g.limit} throws</p>
         ${mine ? '<button class="btn" data-a="mv" data-k="throw">Throw dart</button>' : ''}`;
     },

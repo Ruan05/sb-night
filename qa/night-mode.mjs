@@ -86,9 +86,10 @@ try {
   assert.ok(await a.locator('.night-launch:has-text("XXX")').count() >= 1, 'the night entry states the full ladder up to XXX');
   await startNight(a, 'standard');
   assert.ok(await a.locator('text=last game is offered at 🔞 XXX').count() >= 1, 'the night map states the automatic finale offer');
-  assert.equal(await read(a, () => __hm.S.night.plan.length), 6);
+  assert.equal(await read(a, () => __hm.S.night.plan.length), 8, '6 games + a Twist & Touch interlude after each heat vote');
   assert.equal(await a.locator('.night-act').count(), 3);
-  assert.equal(await a.locator('.night-game').count(), 6);
+  assert.equal(await a.locator('.night-game').count(), 8);
+  assert.equal(await a.locator('text=· interlude').count(), 2, 'the map shows the two interludes');
   const before = await read(a, () => __hm.S.night.plan.map(p => p.id).join(','));
   await click(a, '[data-a=nightShuffle]');
   assert.notEqual(await read(a, () => __hm.S.night.plan.map(p => p.id).join(',')), before);

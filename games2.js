@@ -7,11 +7,21 @@
 
   // ---------------- word & question banks (by level 0-4) ----------------
   const WORDS = [
-    ['First kiss', 'Slow dance', 'Holding hands', 'Love letter', 'Candlelit dinner', 'Wedding vows', 'Bubble bath', 'Breakfast in bed', 'Cuddle', 'Wink'],
-    ['Lap dance', 'Skinny dipping', 'Hickey', 'Strip tease', 'Lingerie', 'Kiss on the neck', 'Booty call', 'Make-out session', 'Sexy selfie', 'Spanking'],
-    ['Blindfold', 'Handcuffs', 'Shower sex', 'Massage oil', 'Dirty talk', 'Quickie', 'Mile-high club', 'Walk of shame', 'Body shots', 'Moaning'],
-    ['Doggy style', 'Cowgirl', 'Sixty-nine', 'Vibrator', 'Edging', 'Morning sex', 'Car sex', 'Role play nurse', 'Kama Sutra', 'Orgasm'],
-    ['Deep throat', 'Reverse cowgirl', 'Multiple orgasms', 'Face sitting', 'Nipple clamps', 'Begging', 'Screaming orgasm', 'Body worship', 'Sex swing', 'Tantric sex'],
+    ['First kiss', 'Slow dance', 'Holding hands', 'Love letter', 'Candlelit dinner', 'Wedding vows', 'Bubble bath', 'Breakfast in bed', 'Cuddle', 'Wink',
+      'Forehead kiss', 'Picnic date', 'Butterfly kiss', 'Hand massage', 'Eye contact', 'Sweetheart', 'Slow hug', 'Whisper in the ear', 'Tucking hair back', 'Blowing a kiss',
+      'Eskimo kiss', 'Footsie under the table', 'Slow song', 'Cheek blush', 'Sharing dessert', 'Warm blanket', 'Holding gaze', 'Good-morning stretch', 'Slow wink back', 'Almost-kiss'],
+    ['Lap dance', 'Skinny dipping', 'Hickey', 'Strip tease', 'Lingerie', 'Kiss on the neck', 'Booty call', 'Make-out session', 'Sexy selfie', 'Spanking',
+      'Ear nibble', 'Pillow talk', 'Love bite', 'Bite your lip', 'Come-hither look', 'Sitting on their lap', 'Hair pull', 'Naughty text', 'Slow grind clothed', 'Tickle fight',
+      'Neck kiss from behind', 'Sensual massage', 'Bedroom eyes', 'Under-the-table touch', 'Whispered secret', 'Dance in the kitchen', 'Kiss in the rain', 'Trail of kisses', 'Hand on thigh', 'Striptease playlist'],
+    ['Blindfold', 'Handcuffs', 'Shower sex', 'Massage oil', 'Dirty talk', 'Quickie', 'Mile-high club', 'Walk of shame', 'Body shots', 'Moaning',
+      'Against the wall', 'Ice cube trail', 'Strip poker', 'Role play', 'Chocolate body paint', 'Chair lap dance', 'Belt off slowly', 'Zipper pull', 'Bite the shoulder', 'Silent tease',
+      'Camera timer', 'Sensual dance', 'Toy shopping', 'Neck bite', 'Ripping shirt', 'Desk bend', 'Clothes on the floor', 'Mirror watching', 'Cold hands, warm body', 'Countdown to touch'],
+    ['Doggy style', 'Cowgirl', 'Sixty-nine', 'Vibrator', 'Edging', 'Morning sex', 'Car sex', 'Role play nurse', 'Kama Sutra', 'Orgasm',
+      'Tied to the bed', 'Rough pull', 'Blindfolded tease', 'Strip command', 'Orgasm control', 'Spank bench', 'Bed ropes', 'Screaming their name', 'Pin down', 'Slow torture',
+      'Countdown release', 'Toy belt', 'Wall pin', 'Forbidden touch', 'Whispered command', 'On your knees', 'Tease and deny', 'Hands pinned above the head', 'Sensory overload', 'Touch only where told'],
+    ['Deep throat', 'Reverse cowgirl', 'Multiple orgasms', 'Face sitting', 'Nipple clamps', 'Begging', 'Screaming orgasm', 'Body worship', 'Sex swing', 'Tantric sex',
+      'Edging game', 'Oral command', 'Tie and tease', 'Suction toy', 'Cream play', 'Oral finish', 'All-night session', 'Worship ritual', 'Toy duel', 'Pin and growl',
+      'Slow ruin', 'Every inch', 'No-hands rule', 'Toes curling', 'Name what you want', 'Ride and hold', 'Slide-in tease', 'Come here, now', 'Grip the sheets', 'Finish together'],
   ];
   const QUIZ = [
     [
@@ -180,6 +190,7 @@
       const L = H().S.lvl, list = WORDS[L].concat(L > 0 ? WORDS[L - 1] : []);
       const left = list.filter(w => !g.used.includes(w)); const pool = left.length ? left : list;
       g.word = pool[H().rnd(pool.length)]; g.used.push(g.word);
+      g.style = CHARADES_STYLES[H().rnd(CHARADES_STYLES.length)];
     },
     move(g, from, m) {
       const S = H().S;
@@ -202,11 +213,11 @@
       const { esc, nm } = H(); const solo = H().mode === 'solo';
       const actor = nm(g.actor), isActor = solo || H().me === g.actor;
       const sc = `<p class="muted small">${esc(nm('h'))} ${g.score.h} · ${g.score.g} ${esc(nm('g'))}</p>`;
-      if (g.state === 'ready') return `${sc}<div class="big">🎭</div><p>${esc(actor)} acts, the other guesses out loud. No talking, no pointing at words!</p>${isActor ? `<button class="btn" data-a="mv" data-k="begin">Start 45 s</button>` : `<p class="muted">Waiting for ${esc(actor)} to start…</p>`}`;
-      if (isActor) return `${sc}<div class="timer" id="timer" data-end="${H().S.timer ? H().S.timer.end : 0}" data-sec="45"><div class="ring"><span id="tleft">45</span></div></div>
+      if (g.state === 'ready') return `${sc}<div class="big">🎭</div><p>${esc(actor)} acts, the other guesses out loud. Every word gets its own twist — one-word clues, humming, no hands…</p>${isActor ? `<button class="btn" data-a="mv" data-k="begin">Start 45 s</button>` : `<p class="muted">Waiting for ${esc(actor)} to start…</p>`}`;
+      if (isActor) return `${sc}<p class="kicker">${esc(g.style || 'Act it — total silence')}</p><div class="timer" id="timer" data-end="${H().S.timer ? H().S.timer.end : 0}" data-sec="45"><div class="ring"><span id="tleft">45</span></div></div>
         <div class="card huge2">${esc(g.word || '')}</div>${solo ? '<p class="muted small">Hold the phone so only the actor can see it.</p>' : ''}
         <div class="seg"><button class="btn" data-a="mv" data-k="got">Got it ✓</button><button class="btn ghost" data-a="mv" data-k="skip">Skip</button></div>`;
-      return `${sc}<div class="timer" id="timer" data-end="${H().S.timer ? H().S.timer.end : 0}" data-sec="45"><div class="ring"><span id="tleft">45</span></div></div><div class="big">👀</div><h3>Guess what ${esc(actor)} is acting!</h3><p class="muted">Shout it out — they tap when you get it.</p>`;
+      return `${sc}<p class="kicker">${esc(g.style || 'Act it — total silence')}</p><div class="timer" id="timer" data-end="${H().S.timer ? H().S.timer.end : 0}" data-sec="45"><div class="ring"><span id="tleft">45</span></div></div><div class="big">👀</div><h3>Guess what ${esc(actor)} is acting!</h3><p class="muted">Shout it out — they tap when you get it.</p>`;
     },
     mark: () => '🎭',
   };
@@ -252,6 +263,14 @@
   };
 
   // ======================= BEER PONG =======================
+  // Per-word acting twists for Hot Charades — every word gets its own rule.
+  const CHARADES_STYLES = [
+    'Act it — total silence', 'One spoken word only', 'Sound effects allowed', 'No hands — face and body only', 'Hum or whistle it', 'Slow motion',
+  ];
+  // Per-word drawing constraints for Draw & Guess — skribbl-style handicaps.
+  const DRAW_STYLES = [
+    'Freehand', 'One continuous line — don’t lift', 'Non-dominant hand', 'Shapes only — no details', 'Max ten strokes',
+  ];
   const LEGACY_CUPS = [[0.5, 0.12], [0.41, 0.2], [0.59, 0.2], [0.32, 0.28], [0.5, 0.28], [0.68, 0.28]];
   const PONG_CUPS = [[0.5, 0.19], [0.33, 0.32], [0.67, 0.32], [0.22, 0.46], [0.78, 0.46]];
   const pongRules = format => format === 'challenge' ? { cups: 5, shots: 8, radius: 0.072 } :
@@ -429,7 +448,9 @@
         const tl = Math.max(0, Math.ceil((R.end - Date.now()) / 1000));
         hud.innerHTML = `<span class="on">🔴 ${esc(nm('h'))} ${R.score.h}</span><span>Round ${Math.min(4, R.round + 1)}/4 · ⏱ ${R.end ? tl : '—'}s</span><span class="on">${R.score.g} ${esc(nm('g'))} 🟡</span>`;
         const d = isDrawer();
-        wordEl.innerHTML = R.word ? (d ? `${X.solo ? `<button class="chip" id="dpeek">👀 ${esc(nm(R.drawer))}: hold to see the word</button>` : `Draw: <b>${esc(R.word)}</b>`}` : `${esc(nm(R.drawer))} is drawing…`) : esc(R.msg || 'Get ready…');
+        wordEl.innerHTML = R.word
+          ? `${R.style ? `<p class="kicker">${esc(R.style)}</p>` : ''}${d ? (X.solo ? `<button class="chip" id="dpeek">👀 ${esc(nm(R.drawer))}: hold to see the word</button>` : `Draw: <b>${esc(R.word)}</b>`) : `${esc(nm(R.drawer))} is drawing…`}`
+          : esc(R.msg || 'Get ready…');
         el.querySelector('#dgr').style.display = !d || X.solo ? 'flex' : 'none';
         el.querySelector('#dtools').style.display = d ? 'flex' : 'none';
         const pk = el.querySelector('#dpeek');
@@ -439,11 +460,12 @@
         const list = WORDS[L].concat(L > 0 ? WORDS[L - 1] : []);
         const left = list.filter(w => !R.used.includes(w)); const pool = left.length ? left : list;
         R.word = pool[rnd(pool.length)]; R.used.push(R.word);
+        R.style = DRAW_STYLES[rnd(DRAW_STYLES.length)];
       }
       const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       function broadcast(extra) {
         if (!X.isHost) return;
-        const forGuest = { t: 'dg', round: R.round, drawer: R.drawer, end: R.end, score: R.score, msg: R.msg, word: R.drawer === 'g' ? R.word : (R.word ? '?' : null), ...extra };
+        const forGuest = { t: 'dg', round: R.round, drawer: R.drawer, end: R.end, score: R.score, msg: R.msg, style: R.style, word: R.drawer === 'g' ? R.word : (R.word ? '?' : null), ...extra };
         X.send(forGuest);
       }
       function startRound() {
@@ -492,7 +514,7 @@
           return;
         }
         if (d.t === 'dg') {
-          R.round = +d.round | 0; R.drawer = d.drawer === 'g' ? 'g' : 'h'; R.end = +d.end || 0; R.score = { h: +d.score.h | 0, g: +d.score.g | 0 }; R.msg = String(d.msg || ''); R.word = d.word == null ? null : String(d.word);
+          R.round = +d.round | 0; R.drawer = d.drawer === 'g' ? 'g' : 'h'; R.end = +d.end || 0; R.score = { h: +d.score.h | 0, g: +d.score.g | 0 }; R.msg = String(d.msg || ''); R.style = String(d.style || ''); R.word = d.word == null ? null : String(d.word);
           if (d.clear) { strokes.length = 0; paintAll(); }
           hudPaint();
         }
