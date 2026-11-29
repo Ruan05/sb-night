@@ -49,7 +49,7 @@
   // A dealt card as the UI and state carry it. Every field has a safe default.
   // Every content field passes through (id, kind, both, alt, when, contact, n, voucher, pose, and for media
   // mode, frame, who, tone, dur); text fields are filled with names. A pose card draws a two-person pose.
-  const COUPLE = p => p.kind === 'couple' && !(p.tags || []).some(t => nos().has(t));
+  const COUPLE = p => p.kind === 'couple' && !(p.tags || []).some(t => nos().has(t) || (t === 'penetration' && S.lvl < CROWN));
   function dealt(x, who, extra) {
     const c = { ...x, t: fill(x.t, who), sec: 0, r: x.r ? fill(x.r, who) : null, n: x.n || 1, kind: x.kind || 'dare',
       alt: x.alt ? fill(x.alt, who) : null, both: x.both === true, tags: x.tags || [], when: x.when || null, contact: x.contact || null, ...extra };
@@ -325,22 +325,35 @@
   const FORMATTED = new Set(['worms', 'lane', 'hill', 'flight', 'darts', 'golf', 'ring', ...OC_FORMATTED, ...Object.keys(GAMES).filter(id => GAMES[id].formats)].filter(id => GAMES[id]));
   const SPECIAL = {
     mix: { label: 'Dare', icon: '🔥' },
-    act: { label: 'Max-heat dare', icon: '🔥' },
+    act: { label: 'Dare', icon: '🔥' },
     touch: { label: 'Touch dare', icon: '✦' },
     next: { label: 'Next-game rule', icon: '↻' },
     wild: { label: 'Wild draw', icon: '🃏' },
     request: { label: 'Partner request', icon: '💌', chip: 'Partner request' },
-    pose: { label: 'Pose dare', icon: '🪷', chip: 'Max-heat pose dare' },
+    pose: { label: 'Pose dare', icon: '🪷', chip: 'Pose dare' },
     photo: { label: 'Photo prompt', icon: '📸' },
     video: { label: 'Video prompt', icon: '🎬' },
   };
-  const CROWN = LEVELS.length - 1, PRIZE_COST = 4, RAISE_COST = 6;
+  const CROWN = LEVELS.length - 1, PRIZE_COST = 4, MATCH_HEAT = 4;
+  const heatReady = () => HMCards.heatReady('moves', S);
+  function offerHeat() {
+    S.stakes = { h: null, g: null, id: token() };
+    S.heatOffered = S.heatPoints;
+    S.phase = 'stakes';
+  }
+  function applyHeatMigration(s) {
+    if (!s.heatResetPending) return;
+    s.lvl = 0; s.rules = []; s.ruleOk = null; s.pending = null;
+    s.wild = null; s.wildPose = null;
+    if (['stakes', 'rules'].includes(s.phase)) { s.phase = 'menu'; s.stakes = null; }
+    delete s.heatResetPending;
+  }
   const balance = k => Math.max(0, Number(S.players[k].points) || 0);
   const addPoints = (k, n) => { S.players[k].points = balance(k) + n; };
   const byMedia = kind => kind === 'photo' || kind === 'video';
   const mediaReady = kind => !S.noStakes && !nos().has('photos') && !nos().has(kind);
   const requests = () => Object.keys(SPECIAL).filter(kind => (!byMedia(kind) || mediaReady(kind)) && (kind !== 'request' || window.HM_REQUESTS?.[S.lvl]?.length)
-    && (kind !== 'pose' || (S.cap >= CROWN && window.PoseCards && Number.isInteger(PoseCards.pick(() => 0, null, COUPLE)))));
+    && (kind !== 'pose' || (S.lvl >= CROWN - 1 && window.PoseCards && Number.isInteger(PoseCards.pick(() => 0, null, COUPLE)))));
   const PHOTO_POSE = p => p.kind !== 'couple' && !(p.tags || []).some(t => t !== 'photos' && t !== 'photo' && nos().has(t));
   const poseReady = F => !!(F && !F.tie && !F.request && !F.rewardBy && !S.timer && !neutral()
     && (F.lv ?? S.lvl) >= 2 && mediaReady('photo') && !nos().has('strip')
@@ -363,7 +376,7 @@
   // ================= STATE =================
   const newPlayer = () => ({ name: '', ready: false, nos: [], wins: 0, points: 0, sex: null, mercy: 0 });
   function freshState() {
-    return { v: 1, phase: 'lobby', lvl: CROWN, cap: CROWN, chooser: 'h', gameId: null, g: null, result: null, forfeit: null,
+    return { v: 1, phase: 'lobby', lvl: 0, cap: CROWN, heatPoints: 0, heatOffered: -MATCH_HEAT, chooser: 'h', gameId: null, g: null, result: null, forfeit: null,
       players: { h: newPlayer(), g: newPlayer() }, timer: null, paused: false, pausedLeft: 0, stakes: null,
       noStakes: false, playlist: null, guestTok: null, played: 0, bags: {}, notice: '', cuddled: false, history: [], rules: [], ruleLog: [],
       pending: null, ruleOk: null, schema: HMCards.SCHEMA };
@@ -448,12 +461,16 @@
       quiet: S.noStakes || p.k === 'practice', format: FORMATTED.has(p.id) && Object.hasOwn(FORMATS, p.val) ? p.val : 'classic' }; GAMES[p.id].init(S.g);
     S.phase = 'play'; S.notice = '';
   }
-  function leaveForfeit() {
+  function leaveForfeit(allowHeat = true) {
+    const matchForfeit = S.forfeit && !S.forfeit.rewardBy;
     S.forfeit = null; S.timer = null; S.paused = false;
     Object.values(S.players).forEach(pl => { if (pl.mercyNext) { pl.mercy = 1; pl.mercyNext = 0; } });
     S.phase = 'menu';
+    applyHeatMigration(S);
+    if (allowHeat && matchForfeit && heatReady() && S.heatPoints - S.heatOffered >= MATCH_HEAT) offerHeat();
   }
   function endGame() {
+    applyHeatMigration(S);
     const w = S.g.winner; S.played++;
     S.rules = (S.rules || []).filter(r => r.night || (r.until != null ? r.until > S.played : r.at >= S.played));
     S.history.push({ id: S.gameId, w });
@@ -464,6 +481,7 @@
       S.wild = null; S.forfeit = null; S.timer = null; S.phase = 'menu'; S.notice = 'Match complete';
       return;
     }
+    S.heatPoints += MATCH_HEAT;
     if (w === 'draw') {
       S.notice = '';
       S.forfeit = setChosen({ tie: true }, tieCard(S.lvl));
@@ -502,7 +520,7 @@
         P.noStakes = a.quiet === true; P.ready = true;
         if (S.players.h.ready && S.players.g.ready) {
           S.noStakes = S.players.h.noStakes || S.players.g.noStakes;
-          S.cap = S.noStakes ? 0 : CROWN; S.lvl = S.cap; S.chooser = rnd(2) ? 'h' : 'g'; S.phase = 'menu';
+          S.cap = S.noStakes ? 0 : CROWN; S.lvl = 0; S.chooser = rnd(2) ? 'h' : 'g'; S.phase = 'menu';
         }
         break;
       case 'pointsPrize':
@@ -516,8 +534,8 @@
         } else return;
         break;
       case 'pointsHeat':
-        if (S.phase !== 'menu' || S.noStakes || S.lvl >= S.cap || balance(from) < RAISE_COST) return;
-        S.stakes = { h: null, g: null, by: from }; S.phase = 'stakes';
+        if (S.phase !== 'menu' || !heatReady()) return;
+        offerHeat();
         break;
       case 'playlist':
         if (S.phase !== 'menu' || from !== S.chooser) return;
@@ -602,8 +620,8 @@
       case 'maxdare': {
         if (S.paused || S.phase !== 'result' || !F || F.tie || from !== F.by || F.request || F.dbl) return;
         const kind = a.val;
-        if (!Object.hasOwn(SPECIAL, kind) || (byMedia(kind) && !mediaReady(kind))) return;
-        F.request = { kind, level: kind === 'act' || kind === 'pose' || a.i === 1 ? S.cap : S.lvl };
+        if (!requests().includes(kind)) return;
+        F.request = { kind, level: S.lvl };
         break;
       }
       case 'specialVote': {
@@ -700,15 +718,12 @@
         } else return;
         break;
       case 'stake':
-        if (S.phase !== 'stakes' || S.stakes[from]) return;
+        if (S.phase !== 'stakes' || a.deal !== S.stakes.id || S.stakes[from]) return;
         S.stakes[from] = a.val === 'up' ? 'up' : 'stay';
         if (S.stakes.h && S.stakes.g) {
-          const proposer = S.stakes.by;
-          const up = S.stakes.h === 'up' && S.stakes.g === 'up' && S.lvl < S.cap && (!proposer || balance(proposer) >= RAISE_COST);
-          if (up) {
-            if (proposer) addPoints(proposer, -RAISE_COST);
-            S.lvl++;
-          }
+          const up = S.stakes.h === 'up' && S.stakes.g === 'up' && heatReady();
+          if (up) S.lvl++;
+          else S.heatOffered = S.heatPoints + MATCH_HEAT;
           S.notice = up ? `Stakes raised to ${LEVELS[S.lvl].name} ${LEVELS[S.lvl].emoji}` : `Stakes stay at ${LEVELS[S.lvl].name}`;
           S.phase = 'menu'; S.stakes = null;
         }
@@ -716,9 +731,10 @@
       case 'pause': if (S.paused) return; S.paused = true; if (S.gameId === 'words' && S.g?.started) S.g.wordPause = Date.now(); if (S.timer) S.pausedLeft = Math.max(0, S.timer.end - Date.now()); break;
       case 'resume': if (!S.paused) return; S.paused = false; if (S.g?.wordPause) { S.g.started += Date.now() - S.g.wordPause; delete S.g.wordPause; } if (S.timer) S.timer.end = Date.now() + S.pausedLeft; break;
       case 'cool':
-        S.paused = false; S.lvl = Math.max(0, S.lvl - 1); S.rules = []; S.notice = 'Stakes lowered a notch 🧊';
+        S.paused = false; S.lvl = Math.max(0, S.lvl - 1); S.rules = []; S.wild = null; S.wildPose = null; S.notice = 'Stakes lowered a notch 🧊';
         if (F) { delete F.pose; delete F.poseOffer; }
-        if (F && ['result','forfeit','dice'].includes(S.phase)) leaveForfeit();
+        S.heatOffered = S.heatPoints + MATCH_HEAT;
+        if (F && ['result','forfeit','dice'].includes(S.phase)) leaveForfeit(false);
         S.timer = null;
         if (S.phase === 'stakes') { S.phase = 'menu'; S.stakes = null; }
         if (S.phase === 'rules') { S.phase = 'menu'; S.pending = null; S.ruleOk = null; }
@@ -763,6 +779,15 @@
       if (s?.players) migrateSave(s);
       if (s?.players) {
         s.cap = s.noStakes ? 0 : CROWN;
+        if (!Number.isInteger(s.heatPoints)) {
+          s.heatPoints = 0; s.heatOffered = -MATCH_HEAT; s.heatResetPending = true;
+          if (s.phase !== 'forfeit' || !s.forfeit?.chosen) {
+            if (['result', 'dice'].includes(s.phase)) {
+              s.phase = 'menu'; s.forfeit = null; s.dd = null; s.timer = null; s.paused = false;
+            }
+            applyHeatMigration(s);
+          }
+        }
         if (s.forfeit && !s.forfeit.tie && !s.forfeit.chosen && !s.forfeit.request) delete s.forfeit.special;
       }
       return s;
@@ -829,9 +854,10 @@
   function shell(inner, cls) {
     document.body.dataset.heat = S && !['lobby', 'setup'].includes(S.phase) ? LEVELS[S.lvl].hue : 'mild';
     const rules = inGame() && S.rules && S.rules.length ? `<div class="rules">${S.rules.map(r => `<span>${esc(r.t)}${r.night ? ' · all night' : ' · ' + ((r.until || r.at + 1) - S.played > 1 ? ((r.until || r.at + 1) - S.played) + ' games' : 'this game')}</span>`).join('')}</div>` : '';
-    const top = inGame() ? `<div class="meter"><span class="on">${LEVELS[S.lvl].emoji}</span><b>${esc(LEVELS[S.lvl].name)} stakes</b><b>· ${esc(nm('h'))} ${S.players.h.wins}–${S.players.g.wins} ${esc(nm('g'))}</b></div>` : '';
+    const top = inGame() ? `<div class="meter">${S.noStakes ? '<b>Game only</b>' : ''}<b>${esc(nm('h'))} ${S.players.h.wins}–${S.players.g.wins} ${esc(nm('g'))}</b></div>` : '';
+    const heat = inGame() && !S.noStakes ? HMCards.heatReadout('moves', S.heatPoints ?? 0, S.lvl, LEVELS) : '';
     const foot = inGame() && S.phase !== 'menu' ? `<footer><button class="pausebtn" data-a="pause">🕊️ Pause</button></footer>` : '';
-    $app.innerHTML = `<header>${top}${rules}</header><main class="${cls || ''}">${inner}</main>${foot}<div id="ovl">${S && S.paused ? pauseOverlay() : ''}</div>`;
+    $app.innerHTML = `<header>${top}${heat}${rules}</header><main class="${cls || ''}">${inner}</main>${foot}<div id="ovl">${S && S.paused ? pauseOverlay() : ''}</div>`;
     tick();
   }
   function pauseOverlay() {
@@ -897,7 +923,7 @@
       <p class="lbl">Stakes this night</p>
       <button class="chip ${draft.quiet ? 'sel' : ''}" data-local="quiet" aria-pressed="${!!draft.quiet}">Play without forfeits</button>
       <p class="fine">If either player chooses this, the whole night is game-only.</p>
-      <p class="fine">Nights start at XXX. You can cool down or skip anytime. Each forfeit round shares three swaps.</p>
+      <p class="fine">Start at Mild. Complete matches to unlock higher stakes together. Each forfeit round shares three swaps.</p>
       <button class="btn" data-local="ready">I’m ready</button>
       <p class="fine">You both decide when stakes rise. Either player can skip a forfeit.</p></div>`);
   }
@@ -918,13 +944,14 @@
       </section>` : ''}
       ${mine ? `<div class="menu-tools">${last && GAMES[last] ? start(last,'rematch','Rematch') : ''}<button class="chip" data-a="practice" data-as="${S.chooser}">Practice darts</button><button class="chip" data-local="sound" aria-pressed="${sound}">${sound ? 'Mute sound' : 'Turn on sound'}</button><button class="chip" data-local="theme">${document.body.classList.contains('print-edition') ? 'Marquee art' : 'Print style'}</button></div>
         <label class="format-choice">Match format <select id="match-format">${Object.entries(FORMATS).map(([k, label]) => `<option value="${k}" ${k === matchFormat ? 'selected' : ''}>${label}</option>`).join('')}</select></label>` : ''}
+      ${heatReady() ? `<button class="chip hot" data-a="pointsHeat" data-as="${me}">Vote for ${esc(LEVELS[S.lvl + 1].name)} stakes</button>` : ''}
       <details class="night-path prize-bank" aria-label="Points and rewards">
         <summary>Points and rewards · ${esc(nm('h'))} ${balance('h')} · ${esc(nm('g'))} ${balance('g')}</summary><p>Win +3 · Draw +2 each · Finish +1</p>
         ${(mode === 'solo' ? ['h','g'] : [me]).map(k => `<div class="prize-player">
           <b>${esc(nm(k))} · ${balance(k)} pts</b><div class="seg">
             <button class="chip" data-a="pointsPrize" data-val="pick" data-as="${k}" ${balance(k)<PRIZE_COST?'disabled':''}>${PRIZE_COST} pts · Pick next game</button>
             ${S.noStakes ? '' : `<button class="chip" data-a="pointsPrize" data-val="wild" data-as="${k}" ${balance(k)<PRIZE_COST?'disabled':''}>${PRIZE_COST} pts · Wild draw</button>
-            ${S.lvl < CROWN ? `<button class="chip hot" data-a="pointsHeat" data-as="${k}" ${balance(k)<RAISE_COST?'disabled':''}>${RAISE_COST} pts · Propose higher heat</button>` : ''}`}
+`}
           </div></div>`).join('')}
       </details>
       <div class="library-title"><h3>Game library</h3><span>${ids.length} games</span></div>
@@ -1069,9 +1096,9 @@
     if (mine) return shell(`<div class="center"><div class="spin"></div><h2>Vote locked 🔒</h2><p class="muted">Stakes only rise if you both say so.</p></div>`);
     const nx = LEVELS[Math.min(LEVELS.length - 1, S.lvl + 1)];
     shell(`<div class="center"><p class="kicker">Secret vote</p><div class="big">🌡️</div><h2>Raise the stakes?</h2>
-      <p class="muted">Next game’s forfeits would be <b>${esc(nx.name)} ${nx.emoji}</b>. Both players must agree. The points are spent only when the heat rises.</p>
-      <button class="btn" data-a="stake" data-val="up" data-as="${me}">Raise them 🔥</button>
-      <button class="btn ghost" data-a="stake" data-val="stay" data-as="${me}">Keep them here</button></div>`);
+      <p class="muted">Next game’s forfeits would be <b>${esc(nx.name)} ${nx.emoji}</b>. You unlocked it with ${S.heatPoints} heat points. Both players must agree.</p>
+      <button class="btn" data-a="stake" data-val="up" data-deal="${esc(S.stakes.id)}" data-as="${me}">Raise them 🔥</button>
+      <button class="btn ghost" data-a="stake" data-val="stay" data-deal="${esc(S.stakes.id)}" data-as="${me}">Keep them here</button></div>`);
   }
   function final() {
     const h = S.players.h.wins, g = S.players.g.wins;

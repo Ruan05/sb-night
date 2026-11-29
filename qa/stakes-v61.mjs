@@ -26,11 +26,15 @@ async function win(p){
  });
  await hand(p);
 }
+async function resolveHeat(p, ballot) {
+ if (await p.evaluate(() => __hm.S.phase) !== 'stakes') return;
+ for (let i = 0; i < 2; i++) { await hand(p); await click(p, `[data-a=stake][data-val=${ballot}]`); }
+}
 const balance=p=>p.evaluate(()=>HMCards.swapsLeft(__hm.S.forfeit));
 const web=await webkit.launch();
 try {
  const p=await web.newPage(device);watch(p);await setup(p,base);
- assert.deepEqual(await p.evaluate(()=>[__hm.S.lvl,__hm.S.cap]),[4,4]);
+ assert.deepEqual(await p.evaluate(()=>[__hm.S.lvl,__hm.S.cap]),[0,4]);
  await win(p);
  assert.equal(await select(p,'.request-picker summary').count(),1);
  assert.equal(await select(p,'[data-a=maxdare]:visible').count(),0);
@@ -40,8 +44,8 @@ try {
  assert.equal(await select(p,'.pose-art img').count(),0);
  await click(p,'[data-a=specialVote][data-val=yes]');
  await p.waitForFunction(()=>document.querySelector('.pose-art img')?.naturalWidth>0);
- await click(p,'[data-a=skip]');
- console.log('PASS XXX default and a single request picker reveal illustrated photos after approval');
+ await click(p,'[data-a=skip]');await resolveHeat(p,'up');
+ console.log('PASS Mild default and a single request picker reveal illustrated photos after approval');
 
  await win(p);await select(p,'[data-a=choose]').first().click();
  assert.equal(await balance(p),3);
@@ -55,18 +59,18 @@ try {
  const deal=await p.evaluate(()=>__hm.S.forfeit.deal);
  await p.evaluate(()=>__hm.doAct({a:'swap',as:__hm.S.forfeit.for}));
  assert.equal(await p.evaluate(()=>__hm.S.forfeit.deal),deal);
- await click(p,'[data-a=skip]');await win(p);await select(p,'[data-a=choose]').first().click();
+ await click(p,'[data-a=skip]');await resolveHeat(p,'stay');await win(p);await select(p,'[data-a=choose]').first().click();
  assert.equal(await balance(p),3);
  await click(p,'[data-a=pause]');await click(p,'[data-a=cool]');
- assert.equal(await p.evaluate(()=>__hm.S.lvl),3);
+ assert.equal(await p.evaluate(()=>__hm.S.lvl),0);
  assert.equal(await p.evaluate(()=>__hm.S.forfeit),null);
  console.log('PASS three shared swaps persist on reload, fourth rejected, new round resets, cool and skip stay free');
 
  const sb=await web.newPage(device);watch(sb);await setup(sb,new URL('sb/',base).href);
- assert.equal(await sb.evaluate(()=>__sb.S.lvl),4);
+ assert.equal(await sb.evaluate(()=>__sb.S.lvl),0);
  await sb.evaluate(()=>{
   __sb.S.plan=['dare','dare'];
-  __sb.S.matchedLvls.push(4);
+  __sb.S.matchedLvls.push(0);
  });
  await click(sb,'[data-a=go]');
  for(let i=0;i<3;i++){
@@ -78,7 +82,7 @@ try {
  assert.equal(await select(sb,'[data-a=pass]').isDisabled(),true);
  await click(sb,'[data-a=skip]');
  assert.equal(await sb.evaluate(()=>HMCards.swapsLeft(__sb.S)),3);
- console.log('PASS Slow Burn starts XXX and shares the three swaps across its card and pause controls');
+ console.log('PASS Slow Burn starts Mild and shares the three swaps across its card and pause controls');
 
  const quiet=await web.newPage(device);watch(quiet);await setup(quiet,base,true);
  assert.deepEqual(await quiet.evaluate(()=>[__hm.S.noStakes,__hm.S.lvl]),[true,0]);

@@ -83,8 +83,24 @@
     delete P.media;                                  // old opt-in lists: media is always offered now
     return P;                                        // food stays exactly as saved
   }
+  const HEAT_TARGETS = {
+    moves: [0, 4, 8, 16, 24],
+    burn: [0, 2, 5, 8, 12],
+  };
+  const heatTarget = (app, level) => HEAT_TARGETS[app][level + 1];
+  const heatReady = (app, state) => !state.noStakes && state.heatPoints >= heatTarget(app, state.lvl);
+  function heatReadout(app, points, level, levels) {
+    const goal = heatTarget(app, level), current = levels[level], next = levels[level + 1];
+    const status = !next ? 'Top heat reached' : points >= goal ? next.name + ' unlocked' : points + ' / ' + goal + ' pts to ' + next.name;
+    const previous = HEAT_TARGETS[app][level];
+    return `<div class="heat-progress"><span class="heat-current">${current.emoji} ${current.name}</span>
+      <span class="heat-next">${status}</span>
+      ${next ? `<progress aria-label="Heat progress toward ${next.name}" max="${goal - previous}" value="${Math.min(goal - previous, Math.max(0, points - previous))}"></progress>` : ''}
+    </div>`;
+  }
+
   const SWAP_LIMIT = 3;
   const swapsLeft = round => Math.max(0, SWAP_LIMIT - (Number.isInteger(round?.swapsUsed) ? Math.max(0,round.swapsUsed) : 0));
   const swapLabel = (round, label) => swapsLeft(round) ? `${label} · ${swapsLeft(round)} left` : 'No swaps left';
-  window.HMCards = { swapsLeft, swapLabel, KINDS, norm, draw, softer, isMedia, hash, migratePlayer, hiddenTags, defaultOff, SCHEMA: 6 };
+  window.HMCards = { heatReady, heatReadout, swapsLeft, swapLabel, KINDS, norm, draw, softer, isMedia, hash, migratePlayer, hiddenTags, defaultOff, SCHEMA: 6 };
 })();

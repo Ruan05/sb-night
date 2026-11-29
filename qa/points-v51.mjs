@@ -39,24 +39,23 @@ const hPts=p=>p.evaluate(()=>__hm.S.players.h.points);
 try {
  const p=await make();await setup(p,base,['feet']); // v6: photo/video are never setup exclusions
  assert.equal(await p.evaluate(()=>__hm.S.cap),4);
- await p.evaluate(()=>{__hm.S.lvl=0;}); // Exercise reward spending after a deliberate cooldown.
+ assert.equal(await p.evaluate(()=>__hm.S.lvl),0);
  await win(p);
  assert.equal(await loc(p,'[data-a=maxdare][data-val=photo]').count(),1);
  assert.equal(await loc(p,'[data-a=maxdare][data-val=video]').count(),1);
  await click(p,'.request-picker summary');await click(p,'[data-a=maxdare][data-val=video]');await hand(p);
  assert.equal(await p.evaluate(()=>__hm.S.forfeit.chosen),null);
  await click(p,'[data-a=specialVote][data-val=no]');await hand(p);await click(p,'[data-a=skip]');
+ await hand(p);await click(p,'[data-a=stake][data-val=up]');await hand(p);await click(p,'[data-a=stake][data-val=stay]');
  await win(p);await click(p,'[data-a=skip]');
- assert.equal(await hPts(p),6);
- log('Max ceiling, automatic media availability, exclusions and win points');
-
- await reward(p,'[data-a=pointsHeat][data-as=h]');
- await click(p,'[data-a=stake][data-val=up]');await hand(p);await click(p,'[data-a=stake][data-val=stay]');
  assert.equal(await hPts(p),6);assert.equal(await p.evaluate(()=>__hm.S.lvl),0);
- await reward(p,'[data-a=pointsHeat][data-as=h]');
+ log('Mild start, automatic media availability, exclusions and win points');
+
+ await click(p,'[data-a=pointsHeat]');
  for(let i=0;i<2;i++){await hand(p);await click(p,'[data-a=stake][data-val=up]');}
- assert.equal(await hPts(p),0);assert.equal(await p.evaluate(()=>__hm.S.lvl),1);
- log('Two votes required to spend six points and increase heat');
+ assert.equal(await hPts(p),6);assert.equal(await p.evaluate(()=>__hm.S.lvl),1);
+ log('Two votes raise heat without spending points');
+ await p.evaluate(()=>{__hm.S.heatOffered=100;}); // Keep the perk and arcade cases at this level.
 
  await win(p);await p.evaluate(()=>__hm.doAct({a:'maxdare',val:'next'}));await hand(p);
  await click(p,'[data-a=specialVote][data-val=yes]');
@@ -67,10 +66,10 @@ try {
  await win(p);await click(p,'[data-a=skip]');
  await reward(p,'[data-a=pointsPrize][data-val=wild][data-as=h]');
  await click(p,'[data-a=specialVote][data-val=no]');
- assert.equal(await hPts(p),6);
+ assert.equal(await hPts(p),12);
  await reward(p,'[data-a=pointsPrize][data-val=wild][data-as=h]');
  await click(p,'[data-a=specialVote][data-val=yes]');
- assert.equal(await hPts(p),2);
+ assert.equal(await hPts(p),8);
  await click(p,'[data-a=skip]');
  log('Carryover rules activate after completion; declined prize preserves points');
 

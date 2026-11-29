@@ -35,9 +35,12 @@ const winTtt = p => ev(p, () => {
 });
 
 try {
+  // Isolate this suite's card and rule checks from automatic milestone votes.
+  // The heat-ladder suite exercises those votes end to end.
   // ---------- 1. catalog ----------
   const p = await make();
   await soloSetup(p, base);
+  await ev(p, () => { __hm.S.heatOffered = 100; });
   const cat = await ev(p, () => ({ n: Object.keys(__hm.GAMES).length, dupes: __hm.DUPES.slice(), ids: Object.keys(__hm.GAMES) }));
   assert.equal(cat.n, 45); assert.deepEqual(cat.dupes, []);
   assert.equal(new Set(cat.ids).size, cat.ids.length);
@@ -172,24 +175,24 @@ try {
       matches: [], matchedLvls: [0], used: { truth1: [1] }, rules: [{ t: 'Old SB rule', left: 2 }], played: 3, lastWild: 0 }));
   });
   await m.reload(); await m.locator('[data-local=resumeSolo]').click(); await m.waitForFunction(() => window.__hm && __hm.S);
-  const hm = await m.evaluate(() => ({ cap: __hm.S.cap, crown: LEVELS.length - 1, h: __hm.S.players.h, g: __hm.S.players.g, hist: __hm.S.history.map(x => x.id), rule: __hm.S.rules[0], used: 'used' in __hm.S, bags: typeof __hm.S.bags, schema: __hm.S.schema }));
+  const hm = await m.evaluate(() => ({ cap: __hm.S.cap, crown: LEVELS.length - 1, h: __hm.S.players.h, g: __hm.S.players.g, hist: __hm.S.history.map(x => x.id), rules: __hm.S.rules, level: __hm.S.lvl, used: 'used' in __hm.S, bags: typeof __hm.S.bags, schema: __hm.S.schema }));
   assert.equal(hm.cap, hm.crown);
   assert.ok(!('ceil' in hm.h) && !('ceil' in hm.g) && !('media' in hm.h) && !('media' in hm.g));
   assert.deepEqual(hm.h.nos, ['food']); assert.deepEqual(hm.g.nos, ['oral']);
-  assert.deepEqual(hm.hist, ['e8', 'whunt']); assert.ok(hm.rule.id); assert.equal(hm.used, false); assert.equal(hm.bags, 'object'); assert.equal(hm.schema, 6);
+  assert.deepEqual(hm.hist, ['e8', 'whunt']); assert.deepEqual(hm.rules, []); assert.equal(hm.level, 0); assert.equal(hm.used, false); assert.equal(hm.bags, 'object'); assert.equal(hm.schema, 6);
   await m.goto(new URL('sb/', base).href, { waitUntil: 'domcontentloaded' });
   await m.locator('[data-local=resumeSolo]').click(); await m.waitForFunction(() => window.__sb && __sb.S);
-  const sb = await m.evaluate(() => ({ cap: __sb.S.cap, top: LEVELS.length - 1, h: __sb.S.players.h, g: __sb.S.players.g, rule: __sb.S.rules[0] }));
+  const sb = await m.evaluate(() => ({ cap: __sb.S.cap, top: LEVELS.length - 1, h: __sb.S.players.h, g: __sb.S.players.g, rules: __sb.S.rules, level: __sb.S.lvl }));
   assert.equal(sb.cap, sb.top); assert.ok(!('ceil' in sb.h) && !('ceil' in sb.g));
-  assert.deepEqual(sb.h.nos, ['food']); assert.deepEqual(sb.g.nos, []); assert.ok(sb.rule.id);
+  assert.deepEqual(sb.h.nos, ['food']); assert.deepEqual(sb.g.nos, []); assert.deepEqual(sb.rules, []); assert.equal(sb.level, 0);
   await m.close();
-  pass('old saves: lower ceiling → Max, media opt-out → on, food kept, retired ids and rules migrated');
+  pass('old saves: lower ceiling → Max, media opt-out → on, food kept, retired ids migrated, and heat starts at Mild');
 
   // ---------- 7. Slow Burn consent gate and rule re-confirmation ----------
   const s = await make();
   await soloSetup(s, new URL('sb/', base).href);
   await s.evaluate(() => {
-    const S = __sb.S; S.phase = 'round'; S.paused = false;
+    const S = __sb.S; S.heatOffered = 100; S.phase = 'round'; S.paused = false;
     S.card = { type: 'dare', lvl: 3, turn: 'h', id: 'qa1', text: 'QA SB two-person dare', sec: 30, rule: { t: 'QA SB rule', n: 2 }, both: true, ok: { h: false, g: false }, alt: 'QA SB softer', soft: false };
     __sb.render();
   });

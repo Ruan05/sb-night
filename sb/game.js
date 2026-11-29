@@ -6,8 +6,19 @@
   const TYPES = ['truth', 'dare', 'wyr', 'dice', 'send'];
   const LABEL = { truth: 'Truth', dare: 'Dare', wyr: 'Would you rather', dice: 'Dice', send: 'Send a dare', yes: 'From your Yes list', wild: 'Wild Card', media: 'Camera request' };
   const TOP = LEVELS.length - 1;
-  const HEAT_COST = 3, MAX_COST = 6;
-  const radioPoints = () => Math.max(0,S.score - (S.heatSpent || 0));
+  const HEAT_RETRY = 2;
+  const heatReady = () => HMCards.heatReady('burn', S);
+  function offerHeat(returnTo) {
+    S.heat = { h: null, g: null, id: token(), returnTo };
+    S.heatOffered = S.heatPoints;
+    S.phase = 'heat';
+  }
+  function applyHeatMigration(s) {
+    if (!s.heatResetPending) return;
+    s.lvl = 0; s.rules = []; s.setOk = null;
+    delete s.heatResetPending;
+  }
+  const eligibleMatches = level => S.matches.filter(match => DECK.match.slice(0, level + 1).some(deck => deck.some(card => card.t === match)));
   const WILD_EVERY = 4, MAX_RULES = 5;
   const FALLBACK = { truth: { t: 'What do you want {P} to do to you next?' }, dare: { t: 'Kiss {P} however you like.', sec: 30 }, wild: { t: 'Wild Card! Kiss for the whole timer.', sec: 30 } };
   const rnd = n => { const b = new Uint32Array(1); crypto.getRandomValues(b); return b[0] % n; };
@@ -16,7 +27,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const other = k => (k === 'h' ? 'g' : 'h');
   const clone = o => JSON.parse(JSON.stringify(o));
-  const NONIDEMPOTENT = ['soft', 'go', 'done', 'pass', 'mediaVote', 'swap', 'cool', 'cuddle', 'again', 'more', 'choose', 'double', 'skip'];
+  const NONIDEMPOTENT = ['soft', 'go', 'done', 'pass', 'mediaVote', 'swap', 'cool', 'cuddle', 'again', 'more', 'choose', 'double', 'skip', 'heatAsk'];
 
   let S = null, me = 'h', mode = null, bus = null, skew = 0, net = 'offline';
   const mediaKinds = () => ['photo','video'].filter(kind => !S.noStakes && !nos().has('photos') && !nos().has(kind));
@@ -48,7 +59,7 @@
     return {
       v: 1, phase: 'lobby', len: len || 3, sets: setsFor(len), set: 0, lvl: 0, cap: TOP,
       plan: [], round: 0, turn: 'h', players: { h: newPlayer(), g: newPlayer() },
-      card: null, score: 0, heatSpent: 0, mediaDraws: 0, matches: [], matchedLvls: [], bags: {}, ruleLog: [], setOk: null, schema: HMCards.SCHEMA, paused: false, pausedLeft: 0,
+      card: null, score: 0, heatPoints: 0, heatOffered: -HEAT_RETRY, mediaDraws: 0, matches: [], matchedLvls: [], bags: {}, ruleLog: [], setOk: null, schema: HMCards.SCHEMA, paused: false, pausedLeft: 0,
       noStakes: false, timer: null, notice: '', finale: null, cuddled: false, heat: null, splash: '', guestTok: null,
       rules: [], played: 0, lastWild: 0,
     };
@@ -132,7 +143,9 @@
       card.choices = sendChoices(L, t);
       card.chosen = null;
     } else if (type === 'yes') {
-      const m = S.matches[rnd(S.matches.length)];
+      const matches = eligibleMatches(L);
+      if (!matches.length) return dealCard('truth', L, t);
+      const m = matches[rnd(matches.length)];
       card.text = `“${m}” — you both said yes. Start it right now if you can — or seal the plan with a kiss and pick the day.`;
       card.sec = [60, 60, 90, 120, 150][L];
     } else if (type === 'match') {
@@ -168,7 +181,7 @@
     const n = S.set === 0 ? 1 : S.len;
     S.plan = S.noStakes ? Array(n).fill('truth') : shuffle(TYPES).slice(0, n);
     if (!S.noStakes && S.set > 0 && !S.plan.some(x => x === 'dare' || x === 'dice' || x === 'send')) S.plan[n - 1] = 'dare';
-    if (S.lvl >= 1 && S.matches.length && rnd(2)) {
+    if (S.lvl >= 1 && eligibleMatches(S.lvl).length && rnd(2)) {
       const extra = S.plan.findIndex(type => type === 'truth' || type === 'wyr');
       if (extra >= 0) S.plan[extra] = 'yes';
     }
@@ -181,10 +194,22 @@
     S.setOk = (S.rules || []).length ? { h: false, g: false } : null;
     S.phase = 'set';
   }
-  function nextRound(rule, cid) {
+  function nextRound(rule, cid, earnedHeat = 0) {
     S.swapsUsed = 0;
     if (S.phase === 'round') tickRules();
     addRule(rule, cid);
+    applyHeatMigration(S);
+    if (!S.noStakes && earnedHeat > 0) {
+      S.heatPoints += earnedHeat;
+      if (heatReady() && S.heatPoints - S.heatOffered >= HEAT_RETRY) {
+        S.card = null; S.timer = null;
+        offerHeat('round');
+        return;
+      }
+    }
+    advanceRound();
+  }
+  function advanceRound() {
     // Wild Card: after every 4th played round, an event for both players.
     if (!S.noStakes && S.played > 0 && S.played % WILD_EVERY === 0 && S.lastWild !== S.played) {
       S.lastWild = S.played; dealCard('wild'); S.phase = 'round'; return;
@@ -197,13 +222,14 @@
   function endSet() {
     if (S.set >= S.sets - 1) return finish();
     S.set++;
-    if (S.lvl >= S.cap) return startSet('max');
-    if (radioPoints() < HEAT_COST) return startSet('stay');
-    S.phase = 'heat'; S.heat = { h: null, g: null }; S.card = null;
+    startSet(S.lvl === TOP ? 'max' : 'stay');
   }
   function finish() {
     S.phase = 'final'; S.card = null; S.timer = null; S.paused = false;
-    if (!S.cuddled) S.finale = S.matches.length ? S.matches[rnd(S.matches.length)] : null;
+    if (!S.cuddled) {
+      const matches = eligibleMatches(S.lvl);
+      S.finale = matches.length ? matches[rnd(matches.length)] : null;
+    }
   }
 
   // ---------- reducer (host / solo only) ----------
@@ -222,7 +248,7 @@
         if (S.players.h.ready && S.players.g.ready) {
           S.noStakes = S.players.h.noStakes || S.players.g.noStakes;
           S.cap = S.noStakes ? 0 : TOP;
-          S.turn = rnd(2) ? 'h' : 'g'; S.set = 0; S.lvl = S.cap; startSet('new');
+          S.turn = rnd(2) ? 'h' : 'g'; S.set = 0; S.lvl = 0; startSet('new');
         }
         break;
       case 'len':
@@ -236,7 +262,7 @@
           if (!S.noStakes && !S.matchedLvls.includes(S.lvl)) { S.matchedLvls.push(S.lvl); dealCard('match'); S.phase = 'match'; }
           else nextRound();
         } else if (S.phase === 'match' && c.revealed) nextRound();
-        else if (S.phase === 'round' && c.type === 'wyr' && c.picks.h != null && c.picks.g != null) nextRound();
+        else if (S.phase === 'round' && c.type === 'wyr' && c.picks.h != null && c.picks.g != null) nextRound(null, null, Number(c.picks.h === c.picks.g));
         else return;
         break;
       case 'vote':
@@ -291,7 +317,7 @@
       case 'done':
         if (S.paused || S.phase !== 'round' || (c.type === 'media' && !c.text) || c.type === 'wyr' || (c.type === 'send' && !c.chosen) || !consented(c) || (a.cid && a.cid !== c.id)) return;
         S.score += c.type === 'truth' ? 1 : c.dbl ? 4 : 2;
-        { const r = c.type === 'send' ? c.chosen.rule : c.rule; nextRound(r && c.soft ? { t: HMCards.softer({ kind: 'rule' }), n: r.n } : r, c.id); }
+        { const r = c.type === 'send' ? c.chosen.rule : c.rule; nextRound(r && c.soft ? { t: HMCards.softer({ kind: 'rule' }), n: r.n } : r, c.id, c.type === 'truth' ? 1 : 2); }
         break;
       case 'double': {
         // Double or nothing: the doer rolls against the partner. Win = skip; lose = next-level card, double time.
@@ -331,17 +357,26 @@
         }
         S.notice = 'Card swapped ✨'; break;
       }
-      case 'heat':
-        if (S.phase !== 'heat' || S.heat[from] != null) return;
-        S.heat[from] = a.val === 'max' ? 'max' : a.val === 'up' ? 'up' : 'stay';
+      case 'heatAsk':
+        if (S.paused || S.phase !== 'set' || !heatReady()) return;
+        offerHeat('set');
+        break;
+      case 'heat': {
+        if (S.paused || S.phase !== 'heat' || a.cid !== S.heat.id || S.heat[from] != null) return;
+        if (!['up', 'stay'].includes(a.val)) return;
+        S.heat[from] = a.val;
         if (S.heat.h && S.heat.g) {
-          const max = S.heat.h === 'max' && S.heat.g === 'max' && radioPoints() >= MAX_COST;
-          const cost = max ? MAX_COST : HEAT_COST;
-          const up = !Object.values(S.heat).includes('stay') && radioPoints() >= cost && S.lvl < S.cap;
-          if (up) { S.heatSpent = (S.heatSpent || 0) + cost; S.lvl = max ? S.cap : S.lvl + 1; }
-          startSet(up ? 'up' : 'stay');
+          const up = S.heat.h === 'up' && S.heat.g === 'up' && heatReady();
+          if (up) S.lvl++;
+          else S.heatOffered = S.heatPoints + HEAT_RETRY;
+          const returnTo = S.heat.returnTo;
+          S.heat = null;
+          if (returnTo === 'set') startSet(up ? 'up' : 'stay');
+          else advanceRound();
+          S.notice = up ? `${LEVELS[S.lvl].name} heat unlocked together` : `Staying at ${LEVELS[S.lvl].name}`;
         }
         break;
+      }
       case 'pause':
         if (S.paused) return;
         S.paused = true;
@@ -357,7 +392,13 @@
         S.rules = []; // cooling down also clears every house rule
         if (S.lvl === 0) { S.notice = 'House rules cleared 🧊'; break; }
         S.lvl--;
-        if (S.phase === 'heat') startSet('cool');
+        S.heatOffered = S.heatPoints + HEAT_RETRY;
+        if (S.phase === 'heat') {
+          const returnTo = S.heat.returnTo;
+          S.heat = null;
+          if (returnTo === 'set') startSet('cool');
+          else advanceRound();
+        }
         else if (S.phase === 'set') S.splash = 'cool';
         else if (S.phase === 'match' && c && !c.revealed) dealCard('match');
         else if (S.phase === 'round' && c) nextRound();
@@ -407,11 +448,23 @@
       if (s?.players) {
         ['h', 'g'].forEach(k => HMCards.migratePlayer(s.players[k]));   // ceiling → Max, media → on, food as saved
         s.cap = s.noStakes ? 0 : TOP;
+        if (!Number.isInteger(s.heatPoints)) {
+          s.heatPoints = 0; s.heatOffered = -HEAT_RETRY; s.heatResetPending = true;
+        }
         if (s.used && !s.bags) s.bags = {};
         delete s.used;
         s.rules = (Array.isArray(s.rules) ? s.rules : []).map((r, i) => (r && r.id ? r : { ...r, id: 'rl' + i }));
         s.ruleLog = Array.isArray(s.ruleLog) ? s.ruleLog : s.rules.map(r => r.id);
         s.schema = HMCards.SCHEMA;
+        if (s.heatResetPending && !['round', 'match'].includes(s.phase)) {
+          applyHeatMigration(s);
+          s.heat = null;
+          if (s.phase === 'heat') {
+            s.phase = 'set'; s.paused = false; s.timer = null;
+            s.splash = 'stay'; s.round = 0; s.card = null;
+            s.plan = Array(s.set === 0 ? 1 : s.len).fill('truth');
+          }
+        }
       }
       return s;
     } catch (_) { return null; }
@@ -447,10 +500,11 @@
   const inGame = () => S && ['set', 'match', 'round', 'heat'].includes(S.phase);
   function shell(inner, cls) {
     document.body.dataset.heat = S && !['lobby', 'setup'].includes(S.phase) ? LEVELS[S.lvl].hue : 'mild';
-    const meter = inGame() ? `<div class="meter">${LEVELS.map((x, i) => `<span class="${i <= S.lvl ? 'on' : ''}">${x.emoji}</span>`).join('')}<b>${radioPoints()} available pts</b></div>` : '';
+    const meter = inGame() ? `<div class="meter"><b>${S.score} session pts</b></div>` : '';
+    const heat = inGame() && !S.noStakes ? HMCards.heatReadout('burn', S.heatPoints ?? 0, S.lvl, LEVELS) : '';
     const foot = inGame() ? `<footer><button class="pausebtn" data-a="pause">🕊️ Pause</button></footer>` : '';
     const rules = inGame() && S.rules && S.rules.length ? `<div class="rules">${S.rules.map(r => `<span class="badge">📌 ${esc(r.t)} <b>${r.left | 0}</b></span>`).join('')}</div>` : '';
-    $app.innerHTML = `<header>${meter}${rules}</header><main class="${cls || ''}">${inner}</main>${foot}${S && S.paused ? pauseOverlay() : ''}`;
+    $app.innerHTML = `<header>${meter}${heat}${rules}</header><main class="${cls || ''}">${inner}</main>${foot}${S && S.paused ? pauseOverlay() : ''}`;
     tick();
   }
   function pauseOverlay() {
@@ -527,7 +581,7 @@
       <p class="lbl">Play style</p>
       <button class="chip ${draft.quiet ? 'sel' : ''}" data-local="quiet" aria-pressed="${!!draft.quiet}">Conversation only</button>
       <p class="fine">If either player chooses this, the night uses questions without dares or media.</p>
-      <p class="fine">Nights start at XXX, with three shared swaps per round. Photo and video requests rotate through eligible sets. You both choose whether to reveal them.</p>
+      <p class="fine">Start at Mild and earn heat points as you play. Each round has three shared swaps. Photo and video requests rotate through eligible sets. You both choose whether to reveal them.</p>
       ${mode === 'solo' && me === 'h' ? lengthOptions() : ''}
       <button class="btn" data-local="ready">I’m ready</button>
       <p class="fine">Heat only goes up when you <b>both</b> secretly vote for it. You can pause, swap any card or cool down at any time.</p>
@@ -544,6 +598,7 @@
       <div class="big pulse">${S.noStakes ? '✧' : LEVELS[L].emoji}</div><h1>${S.noStakes ? 'Conversation' : LEVELS[L].name}</h1><p class="muted">${S.noStakes ? 'Take turns answering. Skip any question.' : esc(msg)}</p>
       ${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
       ${rulesGate()}
+      ${heatReady() ? `<button class="chip" data-a="heatAsk">Vote for ${esc(LEVELS[L + 1].name)} heat</button>` : ''}
       <button class="btn" data-a="go" ${S.setOk && (S.rules || []).length && !(S.setOk.h && S.setOk.g) ? 'disabled' : ''}>Let’s go</button></div>`, 'pop');
   }
   // Carried house rules: both confirm before the next set starts; either can end any rule at no cost.
@@ -576,10 +631,9 @@
     const mine = S.heat[me];
     if (mine) return shell(`<div class="center"><div class="spin"></div><h2>Vote locked 🔒</h2><p class="muted">Heat only rises if you both say so. Nobody sees who voted what.</p></div>`);
     shell(`<div class="center"><p class="kicker">Secret vote</p><div class="big">🌡️</div><h2>Turn up the heat?</h2>
-      <p class="muted">Next up would be <b>${LEVELS[Math.min(TOP, S.lvl + 1)].name} ${LEVELS[Math.min(TOP, S.lvl + 1)].emoji}</b>. If either of you says stay, you stay — anonymously.</p>
-      <button class="btn" data-a="heat" data-val="up">Spend ${HEAT_COST} pts to go hotter</button>
-      ${radioPoints() >= MAX_COST ? `<button class="btn ghost" data-a="heat" data-val="max">Spend ${MAX_COST} pts to jump to Max</button>` : ''}
-      <button class="btn ghost" data-a="heat" data-val="stay">Stay here a bit 🕯️</button></div>`);
+      <p class="muted">You earned enough heat points for <b>${LEVELS[S.lvl + 1].name} ${LEVELS[S.lvl + 1].emoji}</b>. Both players must agree.</p>
+      <button class="btn" data-a="heat" data-val="up" data-cid="${esc(S.heat.id)}">Go one level up 🔥</button>
+      <button class="btn ghost" data-a="heat" data-val="stay" data-cid="${esc(S.heat.id)}">Stay here a bit 🕯️</button></div>`);
   }
 
   function timerHtml(c) {
