@@ -37,8 +37,11 @@
   }
   const secs = (s, L) => (L >= 3 ? Math.max(s || 0, s ? 60 : 0) : s || 30);
   const tieCard = L => { const ban = nos(); const opts = TIE[L].map((t, i) => [t, (TIE_TAGS[L] || [])[i] || []]).filter(([, tg]) => !tg.some(x => ban.has(x))); const o = opts.length ? opts[rnd(opts.length)][0] : TIE[0][0]; return { t: o, sec: 60 }; };
+  const sexOf = k => (S && S.players[k] && S.players[k].sex) || null;
+  const pairSex = k => { const a = sexOf(k), b = sexOf(other(k)); return a && b && a !== b ? a : null; };
   function trig(kind, active) {
-    const ban = nos();
+    const ban = nos(), sx = pairSex(active), G = window.SEXED && SEXED[kind] && SEXED[kind][S.lvl];
+    if (sx && G && G[sx] && !G[sx][1].some(x => ban.has(x)) && rnd(3)) return fill(G[sx][0], active);
     for (let L = S.lvl; L >= 0; L--) if (!(TRIGGERS[kind + 'Tags'][L] || []).some(x => ban.has(x))) return fill(TRIGGERS[kind][L], active);
     return fill(TRIGGERS[kind][0], active);
   }
@@ -243,31 +246,65 @@
     },
   };
 
+  Object.assign(GAMES, window.HM_GAMES || {}, window.HM_GAMES2 || {}, window.HM_GAMES3 || {});
+  const ORDER = ['worms', 'lane', 'hill', 'ludo', 'pool', 'hockey', 'flight', 'quick', 'draw', 'charades', 'quiz', 'pong', 'chess', 'keys', 'ship', 'c4', 'dots', 'memo', 'rps', 'pig', 'ttt'];
+  function moment(doer, sec) {
+    const L = S.lvl, acts = DECK.dice.act[L].filter(x => !(nos().has('oral') && /suck|lick/i.test(x)));
+    const tsx = pairSex(other(doer)), GP = window.SEXED && SEXED.places[L] && tsx ? SEXED.places[L][tsx] : null;
+    const places = GP || DECK.dice.place[L];
+    return `${nm(doer)}: ${acts[rnd(acts.length)].toLowerCase()} ${fill(places[rnd(places.length)], doer)} for ${sec || (L >= 3 ? 20 : 10)} seconds.`;
+  }
+  window.HM = { rnd, esc, other, fill, trig: (k, a) => trig(k, a), moment, nm: k => nm(k), get S() { return S; }, get me() { return me; }, get mode() { return mode; } };
+
   // ================= STATE =================
-  const newPlayer = () => ({ name: '', ready: false, ceil: 3, nos: [], wins: 0 });
+  const newPlayer = () => ({ name: '', ready: false, ceil: 3, nos: [], wins: 0, sex: null, mercy: 0 });
   function freshState() {
     return { v: 1, phase: 'lobby', lvl: 0, cap: 3, chooser: 'h', gameId: null, g: null, result: null, forfeit: null,
       players: { h: newPlayer(), g: newPlayer() }, timer: null, paused: false, pausedLeft: 0, stakes: null,
       guestTok: null, played: 0, used: {}, notice: '', cuddled: false, history: [], rules: [] };
   }
 
-  function dealForfeit(loser) {
-    const L = S.lvl, winner = other(loser);
-    void winner;
-    return pick('ff' + L, FORFEITS[L], 3).map(x => ({ t: fill(x.t, loser), sec: secs(x.sec, L), r: x.r ? fill(x.r, loser) : null, night: /night/i.test(x.t) }));
+  function dealForfeit(loser, lv, n, filt) {
+    const L = lv == null ? S.lvl : lv;
+    const sx = pairSex(loser), GX = sx && window.SEXED && SEXED.forfeits[L] ? SEXED.forfeits[L][sx] : [];
+    const all = FORFEITS[L].concat(GX, GX); // gendered cards weighted x2 when both genders are set
+    const list = filt ? all.filter(filt) : all;
+    const seen = new Set();
+    let out = pick('ff' + L + (sx || '') + (filt === isPic ? 'p' : filt ? 'a' : ''), list.length ? list : all, (n || 3) + 2).filter(x => !seen.has(x.t) && seen.add(x.t)).slice(0, n || 3);
+    return out.map(x => ({ t: fill(x.t, loser), sec: secs(x.sec, L), r: x.r ? fill(x.r, loser) : null, night: /night/i.test(x.t), n: x.n || 1 }));
   }
+  function redeal(F) {
+    if (F.kind) { const [c] = dealForfeit(F.for, S.cap, 1, F.kind === 'pic' ? isPic : isAct); if (c) c.t = (F.kind === 'pic' ? '📸 MAX-HEAT TASK: ' : '🔥 MAX-HEAT DARE: ') + c.t; return c || F.chosen; }
+    const [c] = dealForfeit(F.for, F.lv);
+    if (c && F.dbl) { c.t = '⚡ DOUBLE: ' + c.t; c.sec = c.sec ? c.sec * 2 : 0; }
+    return c || F.chosen;
+  }
+  const isPic = x => (x.tags || []).includes('photos');
+  const isAct = x => !isPic(x) && !x.r;
   function endGame() {
     const w = S.g.winner; S.played++;
-    S.rules = (S.rules || []).filter(r => r.night || r.at >= S.played);
+    S.rules = (S.rules || []).filter(r => r.night || (r.until != null ? r.until > S.played : r.at >= S.played));
     S.history.push({ id: S.gameId, w });
     if (w === 'draw') {
+      S.notice = '';
       S.forfeit = { tie: true, chosen: tieCard(S.lvl) };
       S.chooser = rnd(2) ? 'h' : 'g';
+      S.streak = null;
     } else {
       S.players[w].wins++;
-      S.forfeit = { by: w, for: other(w), choices: dealForfeit(other(w)), chosen: null };
-      S.chooser = other(w);
+      const L = other(w);
+      S.streak = S.streak && S.streak.k === w ? { k: w, n: S.streak.n + 1 } : { k: w, n: 1 };
+      const hat = S.streak.n >= 3 && S.streak.n % 3 === 0;
+      S.forfeit = { by: w, for: L, choices: dealForfeit(L, hat ? S.cap : null), chosen: null, hat, lv: hat ? S.cap : null };
+      S.chooser = L;
+      S.notice = hat ? `🎩 HAT-TRICK! ${nm(w)} won 3 in a row — ${nm(L)}’s forfeit jumps to ${LEVELS[S.cap].name} ${LEVELS[S.cap].emoji}`
+        : S.streak.n === 2 ? `🔥 ${nm(w)} is on a streak — and earns a free 30-second command on top!` : '';
+      if (S.streak.n >= 2 && !S.players[L].mercy) { S.players[L].mercyNext = 1; S.notice += (S.notice ? ' ' : '') + `🛡️ ${nm(L)} earns a Mercy shield for next time.`; }
     }
+    if (S.played % 3 === 0 && window.WILDS) {
+      const ban = nos(), bad = t => (ban.has('oral') && /oral|69/i.test(t)) || (ban.has('strip') && /naked|clothing|underwear|swap one item|skin-to-skin/i.test(t));
+      const list = WILDS[S.lvl].filter(t => !bad(t)); S.wild = list.length ? list[rnd(list.length)] : null;
+    } else S.wild = null;
     S.phase = 'result'; S.timer = null;
   }
 
@@ -280,12 +317,12 @@
       case 'setup':
         if (S.phase !== 'setup' || P.ready) return;
         P.name = String(a.name || '').trim().slice(0, 20) || (from === 'h' ? 'Player 1' : 'Player 2');
-        P.ceil = Math.max(0, Math.min(LEVELS.length - 1, a.ceil | 0)); P.nos = (a.nos || []).filter(x => TAGS.some(t => t[0] === x)); P.ready = true;
+        P.sex = a.sex === 'm' || a.sex === 'f' ? a.sex : null; P.ceil = Math.max(0, Math.min(LEVELS.length - 1, a.ceil | 0)); P.nos = (a.nos || []).filter(x => TAGS.some(t => t[0] === x)); P.ready = true;
         if (S.players.h.ready && S.players.g.ready) { S.cap = Math.min(S.players.h.ceil, S.players.g.ceil); S.chooser = rnd(2) ? 'h' : 'g'; S.phase = 'menu'; }
         break;
       case 'start': {
-        if (S.phase !== 'menu' || from !== S.chooser || !GAMES[a.id]) return;
-        S.gameId = a.id; S.g = { turn: S.chooser, winner: null }; GAMES[a.id].init(S.g);
+        if (S.phase !== 'menu' || from !== S.chooser || !GAMES[a.id] || (GAMES[a.id].duoOnly && mode === 'solo')) return;
+        S.wild = null; S.gameId = a.id; S.g = { turn: S.chooser, winner: null, id: token().slice(0, 8) }; GAMES[a.id].init(S.g);
         S.phase = 'play'; S.notice = ''; break;
       }
       case 'mv': {
@@ -295,9 +332,47 @@
         if (!G.move(S.g, from, a)) return;
         break;
       }
+      case 'rtEnd':
+        if (S.phase !== 'play' || !GAMES[S.gameId].rt || S.g.winner || from !== 'h') return;
+        S.g.winner = ['h', 'g', 'draw'].includes(a.w) ? a.w : 'draw'; break;
       case 'go':
         if (S.phase === 'play' && S.g.winner) { endGame(); break; }
         return;
+      case 'maxdare': {
+        if (S.phase !== 'result' || !F || F.tie || from !== F.by || F.chosen) return;
+        const kind = a.val === 'pic' ? 'pic' : 'act';
+        if (kind === 'pic' && nos().has('photos')) return;
+        const [c] = dealForfeit(F.for, S.cap, 1, kind === 'pic' ? isPic : isAct);
+        if (!c) return;
+        c.t = (kind === 'pic' ? '📸 MAX-HEAT TASK: ' : '🔥 MAX-HEAT DARE: ') + c.t;
+        F.chosen = c; F.kind = kind; F.choices = null; S.phase = 'forfeit'; break;
+      }
+      case 'mercy':
+        if (S.phase !== 'result' || !F || F.tie || from !== F.for || F.chosen || F.dbl || F.hat || !S.players[from].mercy) return;
+        S.players[from].mercy = 0; S.notice = `🛡️ ${nm(from)} used the Mercy shield — no forfeit this time.`; S.forfeit = null;
+        if (S.lvl >= S.cap) S.phase = 'menu'; else { S.phase = 'stakes'; S.stakes = { h: null, g: null }; }
+        break;
+      case 'double':
+        if (S.phase !== 'result' || !F || F.tie || from !== F.for || F.chosen || F.dbl) return;
+        S.phase = 'dice'; S.dd = { h: null, g: null, rolls: 0 }; S.notice = ''; break;
+      case 'roll':
+        if (S.phase !== 'dice' || S.dd[from] != null) return;
+        S.dd[from] = 1 + rnd(6);
+        if (S.dd.h != null && S.dd.g != null) {
+          const L = F.for, Wn = F.by;
+          if (S.dd[L] === S.dd[Wn]) { S.notice = `Both rolled ${S.dd.h} — roll again!`; S.dd = { h: null, g: null, rolls: S.dd.rolls + 1 }; break; }
+          if (S.dd[L] > S.dd[Wn]) {
+            S.notice = `🎲 ${nm(L)} rolled ${S.dd[L]} vs ${S.dd[Wn]} — escaped the forfeit! 😅`;
+            S.forfeit = null; S.dd = null;
+            if (S.lvl >= S.cap) S.phase = 'menu'; else { S.phase = 'stakes'; S.stakes = { h: null, g: null }; }
+          } else {
+            const lv = Math.min(S.cap, S.lvl + 2);
+            S.notice = `🎲 ${nm(L)} rolled ${S.dd[L]} vs ${S.dd[Wn]} — DOUBLE! Forfeits jump to ${LEVELS[lv].name} ${LEVELS[lv].emoji} and timers double.`;
+            F.dbl = true; F.lv = lv; F.choices = dealForfeit(L, lv).map(c => ({ ...c, t: '⚡ DOUBLE: ' + c.t, sec: c.sec ? c.sec * 2 : 0 }));
+            S.dd = null; S.phase = 'result';
+          }
+        }
+        break;
       case 'choose':
         if (S.phase !== 'result' || !F || F.tie || from !== F.by || F.chosen || !F.choices[a.i | 0]) return;
         F.chosen = F.choices[a.i | 0]; F.choices = null; S.phase = 'forfeit'; break;
@@ -309,12 +384,13 @@
         S.paused = false;
         if (!F || (S.phase !== 'forfeit' && S.phase !== 'result')) break;
         if (F.tie) F.chosen = tieCard(S.lvl);
-        else if (S.phase === 'forfeit') { F.chosen = dealForfeit(F.for)[0]; }
+        else if (S.phase === 'forfeit') F.chosen = redeal(F);
         S.timer = null; break;
       case 'done':
         if (S.phase === 'forfeit' || (S.phase === 'result' && F && F.tie)) {
           S.timer = null; S.notice = '';
-          if (F.chosen && F.chosen.r) { S.rules = S.rules || []; S.rules.push({ t: F.chosen.r, night: !!F.chosen.night, at: S.played }); }
+          Object.values(S.players).forEach(pl => { if (pl.mercyNext) { pl.mercy = 1; pl.mercyNext = 0; } });
+          if (F.chosen && F.chosen.r) { S.rules = S.rules || []; S.rules.push({ t: F.chosen.r, night: !!F.chosen.night, at: S.played, until: S.played + (F.chosen.n || 1) }); }
           if (S.lvl >= S.cap) { S.phase = 'menu'; S.forfeit = null; }
           else { S.phase = 'stakes'; S.stakes = { h: null, g: null }; S.forfeit = null; }
         } else return;
@@ -334,7 +410,7 @@
       case 'cool':
         S.paused = false; if (S.lvl === 0) break; S.lvl--; S.notice = 'Stakes lowered a notch 🧊';
         if (F && !F.tie && S.phase === 'result') F.choices = dealForfeit(F.for);
-        else if (F && S.phase === 'forfeit' && !F.tie) F.chosen = dealForfeit(F.for)[0];
+        else if (F && S.phase === 'forfeit' && !F.tie) { F.lv = F.lv != null ? Math.min(F.lv, S.lvl) : null; F.chosen = redeal(F); }
         else if (F && F.tie) F.chosen = tieCard(S.lvl);
         S.timer = null;
         if (S.phase === 'stakes') { S.phase = 'menu'; S.stakes = null; }
@@ -352,7 +428,7 @@
     const s = clone(S);
     s.guestTok = null; s.cap = null; s.used = {};
     s.players.h.ceil = null; s.players.h.nos = [];
-    if (s.g && s.gameId === 'ship') GAMES.ship.view(s.g, 'g');
+    if (s.g && GAMES[s.gameId] && GAMES[s.gameId].view) GAMES[s.gameId].view(s.g, 'g');
     if (s.g && s.gameId === 'rps' && !(s.g.p.h && s.g.p.g)) s.g.p.h = s.g.p.h ? 'x' : null;
     if (s.forfeit && s.forfeit.by === 'h' && !s.forfeit.chosen) s.forfeit.choices = null;
     if (s.stakes && !(s.stakes.h && s.stakes.g)) s.stakes.h = null;
@@ -379,10 +455,12 @@
     if (S.phase === 'setup') return !S.players.h.ready ? 'h' : 'g';
     if (S.phase === 'stakes') return S.stakes.h == null ? 'h' : 'g';
     if (S.phase === 'menu') return S.chooser;
+    if (S.phase === 'dice') return S.dd.h == null ? 'h' : 'g';
     if (S.phase === 'result' && S.forfeit && !S.forfeit.tie) return S.forfeit.by;
     if (S.phase === 'forfeit' && S.forfeit && !S.forfeit.tie) return S.forfeit.for;
     if (S.phase === 'play' && S.g) {
       if (S.gameId === 'rps') return S.g.p.h == null ? 'h' : 'g';
+      if (S.gameId === 'quiz') return S.g.reveal || S.g.ans == null ? S.g.subj : other(S.g.subj);
       return S.g.turn;
     }
     return 'h';
@@ -390,17 +468,17 @@
   function soloSecret() {
     return S.phase === 'setup' || S.phase === 'stakes' ||
       (S.phase === 'result' && S.forfeit && !S.forfeit.tie && !S.forfeit.chosen) ||
-      (S.phase === 'play' && (S.gameId === 'rps' || S.gameId === 'ship') && !S.g.winner);
+      (S.phase === 'play' && (S.gameId === 'rps' || S.gameId === 'ship' || (S.gameId === 'quiz' && !S.g.reveal)) && !S.g.winner);
   }
 
   // ================= RENDER =================
-  const inGame = () => S && ['menu', 'play', 'result', 'forfeit', 'stakes'].includes(S.phase);
+  const inGame = () => S && ['menu', 'play', 'result', 'forfeit', 'stakes', 'dice'].includes(S.phase);
   function shell(inner, cls) {
     document.body.dataset.heat = S && !['lobby', 'setup'].includes(S.phase) ? LEVELS[S.lvl].hue : 'mild';
-    const rules = inGame() && S.rules && S.rules.length ? `<div class="rules">${S.rules.map(r => `<span>${esc(r.t)}${r.night ? ' · all night' : ' · next game'}</span>`).join('')}</div>` : '';
+    const rules = inGame() && S.rules && S.rules.length ? `<div class="rules">${S.rules.map(r => `<span>${esc(r.t)}${r.night ? ' · all night' : ' · ' + ((r.until || r.at + 1) - S.played > 1 ? ((r.until || r.at + 1) - S.played) + ' games' : 'this game')}</span>`).join('')}</div>` : '';
     const top = inGame() ? `<div class="meter"><span class="on">${LEVELS[S.lvl].emoji}</span><b>${esc(LEVELS[S.lvl].name)} stakes</b><b>· ${esc(nm('h'))} ${S.players.h.wins}–${S.players.g.wins} ${esc(nm('g'))}</b></div>` : '';
     const foot = inGame() && S.phase !== 'menu' ? `<footer><button class="pausebtn" data-a="pause">🕊️ Pause</button></footer>` : '';
-    $app.innerHTML = `<header>${top}${rules}</header><main class="${cls || ''}">${inner}</main>${foot}${S && S.paused ? pauseOverlay() : ''}`;
+    $app.innerHTML = `<header>${top}${rules}</header><main class="${cls || ''}">${inner}</main>${foot}<div id="ovl">${S && S.paused ? pauseOverlay() : ''}</div>`;
     tick();
   }
   function pauseOverlay() {
@@ -410,8 +488,12 @@
       ${S.lvl > 0 ? `<button class="btn ghost" data-a="cool">Lower the stakes</button>` : ''}
       <button class="btn ghost" data-a="cuddle">End with a cuddle</button></div></div>`;
   }
+  let rt = null;
+  function rtLive() { return S && S.phase === 'play' && S.g && GAMES[S.gameId] && GAMES[S.gameId].rt && !S.g.winner; }
   function render() {
     document.body.classList.toggle('offline', mode === 'duo' && !!S && S.phase !== 'lobby' && !(bus && bus.open));
+    if (rt && !(rtLive() && rt.gid === S.g.id)) { try { rt.destroy(); } catch (e) {} rt = null; }
+    if (rt) { const o = document.getElementById('ovl'); if (o) o.innerHTML = S.paused ? pauseOverlay() : ''; return; }
     if (!S) return landing();
     if (mode === 'solo') {
       me = soloWho();
@@ -420,7 +502,7 @@
       if (!soloSecret()) lastHolder = null;
       else if (lastHolder !== me) return handoff(me);
     }
-    ({ lobby, setup, menu, play, result, forfeit: result, stakes, final }[S.phase] || (() => shell('…')))();
+    ({ lobby, setup, menu, play, result, forfeit: result, stakes, final, dice }[S.phase] || (() => shell('…')))();
   }
   function handoff(who) {
     shell(`<div class="center"><div class="big">🙈</div><h2>Hand the phone to ${esc(nm(who))}</h2><p class="muted">Secret move — no peeking.</p>
@@ -430,14 +512,14 @@
     document.body.dataset.heat = 'flirty';
     const rd = !joinCode && load('hm-state'), rs = !joinCode && load('hm-solo');
     $app.innerHTML = `<main class="center landing"><div class="logo">🎲</div><h1>Hot Moves</h1>
-      <p class="tag">Classic two-player games. Spicy stakes.</p>
+      <p class="tag">23 two-player games. Explicit stakes. All night long.</p>
       ${joinCode ? `<p class="invite">You’ve been challenged 😏</p>` : ''}
       <label class="check"><input type="checkbox" id="adult"> <span>We’re both 18+ and playing by mutual choice.</span></label>
       ${joinCode ? `<button class="btn" data-local="join">Accept the challenge</button>`
         : `<button class="btn" data-local="host">Start · two phones</button><button class="btn ghost" data-local="solo">Play on one phone</button>
           ${rd && rd.phase !== 'lobby' ? `<button class="btn link" data-local="resumeDuo">Resume our two-phone game</button>` : ''}
           ${rs ? `<button class="btn link" data-local="resumeSolo">Resume our one-phone game</button>` : ''}`}
-      <p class="fine">Tic-Tac-Toe · Connect Four · Dots & Boxes · Memory · Rock Paper Scissors · Pig · Strip Battleship<br>No accounts, nothing stored online.</p></main>`;
+      <p class="fine">23 games: Wiggle Wars · Lane Rush · Hill Rush · Ludo XXX · 8-Ball · Air Hockey · Night Flight · Quick Draw · Draw & Guess · Charades · Cup Pong · Chess · and more<br>No accounts, nothing stored online.</p></main>`;
   }
   function lobby() {
     if (!bus || !bus.isHost) return shell(`<div class="center"><div class="spin"></div><h2>Joining…</h2><p class="muted" id="netmsg">${netText()}</p>
@@ -450,6 +532,10 @@
     const P = S.players[me];
     if (P.ready) return shell(`<div class="center"><div class="big">✅</div><h2>You’re ready</h2><p class="muted">Waiting for ${esc(S.players[other(me)].name || 'your partner')}…</p></div>`);
     shell(`<div class="form"><h2>Your private setup</h2><p class="muted">Only you see this.</p>
+      <p class="lbl">Who’s playing on this phone?</p>
+      <div class="seg"><button class="chip ${draft.name === 'Ruan' && draft.sex === 'm' ? 'sel' : ''}" data-local="who" data-n="Ruan" data-s="m">♂ Ruan</button><button class="chip ${draft.name === 'Anna' && draft.sex === 'f' ? 'sel' : ''}" data-local="who" data-n="Anna" data-s="f">♀ Anna</button></div>
+      <div class="seg"><button class="chip ${draft.sex === 'm' ? 'sel' : ''}" data-local="sex" data-s="m">He / him</button><button class="chip ${draft.sex === 'f' ? 'sel' : ''}" data-local="sex" data-s="f">She / her</button></div>
+      <p class="fine">Picking him/her unlocks anatomy-specific Hot, Wild & XXX cards.</p>
       <label class="lbl" for="nm">Your name</label><input id="nm" maxlength="20" autocomplete="off" autocapitalize="words" value="${esc(draft.name || '')}" placeholder="Your name">
       <p class="lbl">Highest stakes tonight</p>
       <div class="seg">${LEVELS.map((_, i) => i).map(i => `<button class="chip ${draft.ceil === i ? 'sel' : ''}" data-local="ceil" data-v="${i}">${LEVELS[i].emoji} ${LEVELS[i].name}</button>`).join('')}</div>
@@ -460,20 +546,32 @@
   }
   function menu() {
     const mine = mode === 'solo' || me === S.chooser;
-    shell(`<div class="center">${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
+    shell(`<div class="center">${S.wild ? `<div class="card wild"><p class="kicker">🃏 Wild card — both of you</p>${esc(S.wild)}</div>` : ''}${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
       <h2>${mine ? `${esc(nm(S.chooser))}, pick a game` : `${esc(nm(S.chooser))} is picking a game…`}</h2>
       ${S.played ? `<p class="muted">Loser of the last game picks.</p>` : ''}
-      <div class="games">${Object.entries(GAMES).map(([id, G]) => `<button class="gcard" ${mine ? `data-a="start" data-id="${id}" data-as="${S.chooser}"` : 'disabled'}><span>${G.emoji}</span><b>${esc(G.name)}</b><small>${esc(G.desc)}</small></button>`).join('')}</div>
+      <div class="games">${ORDER.concat(Object.keys(GAMES).filter(k => !ORDER.includes(k))).filter(id => GAMES[id]).map(id => { const G = GAMES[id], off = G.duoOnly && mode === 'solo'; return `<button class="gcard ${G.rt ? 'live' : ''}" ${mine && !off ? `data-a="start" data-id="${id}" data-as="${S.chooser}"` : 'disabled'}><span>${G.emoji}</span><b>${esc(G.name)}</b><small>${esc(off ? 'Needs two phones' : G.desc)}</small>${G.rt ? '<em>LIVE</em>' : ''}</button>`; }).join('')}</div>
       <button class="btn link" data-a="finish">Finish for tonight</button></div>`);
   }
   function play(peek) {
     const G = GAMES[S.gameId], g = S.g;
+    if (G.rt && !g.winner) {
+      shell(`<div class="center rtwrap"><p class="kicker">${G.emoji} ${esc(G.name)}</p><div id="rtmount"></div></div>`);
+      const ctx = {
+        me: mode === 'solo' ? 'h' : me, solo: mode === 'solo', isHost: mode === 'solo' || (bus && bus.isHost), g: clone(g), lvl: S.lvl,
+        send: d => { if (mode === 'duo' && bus) bus.send('rt', Object.assign({ gid: g.id }, d)); },
+        paused: () => !!(S && S.paused),
+        event: t => { bigToast(t); if (mode === 'duo' && bus) bus.send('rt', { gid: g.id, ev: String(t) }); },
+        end: w => { if (mode === 'solo') act('h', { a: 'rtEnd', w }); else if (bus && bus.isHost) act('h', { a: 'rtEnd', w }); },
+      };
+      rt = G.mount(document.getElementById('rtmount'), ctx); rt.gid = g.id;
+      return;
+    }
     const mine = !peek && !g.winner && !S.paused && (G.simul ? true : (mode === 'solo' || me === g.turn));
     let status;
     if (g.winner) status = g.winner === 'draw' ? 'It’s a draw!' : `${esc(nm(g.winner))} wins! 🏆`;
     else if (G.simul) status = 'Pick in secret';
     else status = mode === 'solo' ? `${esc(nm(g.turn))}’s turn ${G.mark(g.turn)}` : (me === g.turn ? `Your turn ${G.mark(me)}` : `${esc(nm(g.turn))}’s turn…`);
-    shell(`<div class="center"><p class="kicker">${G.emoji} ${esc(G.name)}</p><h2>${status}</h2>${G.render(g, mine)}
+    shell(`<div class="center"><p class="kicker">${G.emoji} ${esc(G.name)}</p><h2>${status}</h2>${G.rt ? `<div class="big">${g.winner === 'draw' ? '🤝' : '🏆'}</div>` : g.winner ? G.render(g, false).replace(/data-a="mv"/g, 'disabled').replace(/data-swipe="[a-z]+"/g, '') : G.render(g, mine)}
       ${peek ? `<button class="btn" data-local="peekdone">Seen it — pass the phone</button>` : g.winner ? `<button class="btn" data-a="go">${g.winner === 'draw' ? 'Tie card' : 'Forfeit time 😈'}</button>` : ''}</div>`);
   }
   function result() {
@@ -487,9 +585,23 @@
         <button class="btn" data-a="done">Done ✓</button>
         ${!F.tie && (mode === 'solo' || me === doer) ? `<button class="btn link" data-a="swap" data-as="${doer}">Swap forfeit ↻</button>` : ''}</div>`, 'pop');
     }
-    if (mode !== 'solo' && me !== F.by) return shell(`<div class="center"><div class="big">😈</div><h2>${esc(nm(F.by))} won</h2><p class="muted">…and is choosing your forfeit. Brace yourself.</p></div>`);
-    shell(`<div class="center">${head}<p class="kicker">You won 🏆</p><h2>Pick ${esc(nm(F.for))}’s forfeit</h2><p class="muted">They’ll never see the other two.</p>
-      ${F.choices.map((x, i) => `<button class="opt" data-a="choose" data-i="${i}" data-as="${F.by}">${esc(x.t)}</button>`).join('')}</div>`, 'pop');
+    const mercyBtn = S.players[F.for].mercy && !F.dbl && !F.hat ? `<button class="btn ghost" data-a="mercy" data-as="${F.for}">🛡️ ${esc(nm(F.for))}: use Mercy shield</button>` : '';
+    const dblBtn = mercyBtn + (!F.dbl ? `<button class="btn ghost dbl" data-a="double" data-as="${F.for}">🎲 ${esc(nm(F.for))}: Double or nothing?</button><p class="fine">Dice duel. Win = no forfeit. Lose = hotter forfeit, double time.</p>` : '');
+    if (mode !== 'solo' && me !== F.by) return shell(`<div class="center">${head}<div class="big">😈</div><h2>${esc(nm(F.by))} won</h2><p class="muted">…and is choosing your forfeit. Brace yourself.</p>${dblBtn}</div>`);
+    const maxL = { name: 'max-heat' };
+    shell(`<div class="center">${head}<p class="kicker">You won 🏆${F.dbl ? ' · DOUBLE' : ''}</p><h2>Pick ${esc(nm(F.for))}’s forfeit</h2><p class="muted">They’ll never see the other two.</p>
+      ${F.choices.map((x, i) => `<button class="opt" data-a="choose" data-i="${i}" data-as="${F.by}">${esc(x.t)}</button>`).join('')}
+      <div class="seg"><button class="chip hot" data-a="maxdare" data-val="act" data-as="${F.by}">🔥 Random max-heat dare</button>${nos().has('photos') ? '' : `<button class="chip hot" data-a="maxdare" data-val="pic" data-as="${F.by}">📸 Random max-heat pic/video task</button>`}</div>
+      ${mode === 'solo' ? dblBtn : ''}</div>`, 'pop');
+  }
+  function dice() {
+    const F = S.forfeit, dd = S.dd, D = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+    const mineRolled = dd[me] != null;
+    shell(`<div class="center"><p class="kicker">🎲 Double or nothing</p><h2>${esc(nm(F.for))} vs ${esc(nm(F.by))}</h2>
+      ${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
+      <div class="pig"><div><b>${esc(nm('h'))}</b><span class="die sm">${dd.h ? D[dd.h] : '❔'}</span></div><div><b>${esc(nm('g'))}</b><span class="die sm">${dd.g ? D[dd.g] : '❔'}</span></div></div>
+      <p class="muted">${esc(nm(F.for))} needs to roll <b>higher</b> to escape. Lose and it gets hotter & doubled.</p>
+      ${mineRolled ? '<p class="muted">Waiting for the other roll…</p>' : `<button class="btn" data-a="roll" data-as="${me}">Roll 🎲</button>`}</div>`, 'pop');
   }
   function stakes() {
     const mine = S.stakes[me];
@@ -521,7 +633,7 @@
     document.getElementById('tleft').textContent = left || '⏰';
     el.style.setProperty('--p', Math.min(360, (1 - left / sec) * 360) + 'deg');
     if (left > 0 && !S.paused) tickT = setTimeout(tick, 250);
-    else if (!left && chimed !== S.timer.end) { chimed = S.timer.end; el.classList.add('over'); chime(); }
+    else if (!left && S.timer && chimed !== S.timer.end) { chimed = S.timer.end; el.classList.add('over'); chime(); if (S.phase === 'play' && GAMES[S.gameId] && GAMES[S.gameId].onTimeUp) doAct({ a: 'mv', k: 'timeup' }); }
   }
   function chime() {
     try {
@@ -551,7 +663,7 @@
     return { tok: S.guestTok };
   }
   function cleanState(s) {
-    const PH = ['lobby', 'setup', 'menu', 'play', 'result', 'forfeit', 'stakes', 'final'];
+    const PH = ['lobby', 'setup', 'menu', 'play', 'result', 'forfeit', 'stakes', 'final', 'dice'];
     if (!PH.includes(s.phase)) s.phase = 'lobby';
     ['v', 'played', 'pausedLeft'].forEach(k => { s[k] = num(s[k]); });
     s.lvl = Math.max(0, Math.min(LEVELS.length - 1, num(s.lvl) | 0));
@@ -563,6 +675,11 @@
     return s;
   }
   function onMessage(t, d) {
+    if (t === 'rt' && d) {
+      if (d.ev) { bigToast(String(d.ev)); return; }
+      if (rt && S && S.g && d.gid === S.g.id) { try { rt.onPeer(d); } catch (e) {} }
+      return;
+    }
     if (bus.isHost) { if (t === 'act' && d) act('g', d); return; }
     if (t === 'welcome' && d && d.tok) localStorage.setItem('hm-tok-' + joinCode, d.tok);
     if (t === 'state' && d && d.s) { S = cleanState(d.s); skew = (+d.now || Date.now()) - Date.now(); clearTimeout(joinTimer); joinTimer = null; document.body.classList.remove('offline'); render(); }
@@ -596,6 +713,13 @@
     doAct(a);
     if (peekable && S.v !== v0 && !S.g.winner) { soloPeek = { v: S.v, me: holder }; lastHolder = holder; render(); }
   });
+  let swipe = null;
+  document.addEventListener('pointerdown', e => { const f = e.target.closest('[data-swipe]'); if (f) { swipe = { x: e.clientX, y: e.clientY, f }; e.preventDefault(); } });
+  document.addEventListener('pointerup', e => {
+    if (!swipe) return; const r = swipe.f.getBoundingClientRect();
+    const dx = (e.clientX - swipe.x) / r.width, dy = (e.clientY - swipe.y) / r.height; swipe = null;
+    if (dy < -0.05) doAct({ a: 'mv', k: 'throw', dx: Math.round(dx * 1000) / 1000, dy: Math.round(dy * 1000) / 1000 });
+  });
   document.addEventListener('input', e => { if (e.target.id === 'nm') draft.name = e.target.value; });
   function local(L, b) {
     const adult = document.getElementById('adult');
@@ -616,15 +740,18 @@
       case 'share': if (navigator.share) navigator.share({ title: 'Hot Moves', text: 'I challenge you 😏', url: bus.inviteUrl }).catch(() => {}); else copy(bus.inviteUrl); return;
       case 'copy': return copy(bus.inviteUrl);
       case 'ceil': draft.ceil = +b.dataset.v; return render();
+      case 'who': draft.name = b.dataset.n; draft.sex = b.dataset.s; return render();
+      case 'sex': draft.sex = b.dataset.s; return render();
       case 'no': { const v = b.dataset.v; draft.nos = draft.nos.includes(v) ? draft.nos.filter(x => x !== v) : draft.nos.concat(v); return render(); }
       case 'ready': {
         const el = document.getElementById('nm'); const name = (el.value || '').trim();
         if (!name) { el.focus(); flash('Add your name first'); return; }
-        doAct({ a: 'setup', name, ceil: draft.ceil, nos: draft.nos, as: me }); draft = { ceil: 2, nos: [] }; return;
+        doAct({ a: 'setup', name, sex: draft.sex, ceil: draft.ceil, nos: draft.nos, as: me }); draft = { ceil: 2, nos: [] }; return;
       }
     }
   }
   function copy(t) { if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => flash('Link copied 📋'), () => prompt('Copy this link', t)); else prompt('Copy this link', t); }
+  function bigToast(t) { const f = document.createElement('div'); f.className = 'bigtoast'; f.textContent = t; document.body.appendChild(f); setTimeout(() => f.remove(), 3200); }
   function flash(t) { const f = document.createElement('div'); f.className = 'toast'; f.textContent = t; document.body.appendChild(f); setTimeout(() => f.remove(), 2200); }
   let lock = null;
   async function wake() { try { if ('wakeLock' in navigator && !lock && document.visibilityState === 'visible') { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (e) {} }
@@ -632,6 +759,6 @@
   window.addEventListener('pagehide', () => document.body.classList.add('covered'));
   window.addEventListener('pageshow', () => document.body.classList.remove('covered'));
 
-  window.__hm = { get S() { return S; }, get me() { return me; }, GAMES };
+  window.__hm = { get S() { return S; }, get me() { return me; }, GAMES, doAct: x => doAct(x), render: () => render(), deal: (k, L) => dealForfeit(k, L), get rt() { return rt; } }; // test hooks
   render();
 })();

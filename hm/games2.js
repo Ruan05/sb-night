@@ -1,0 +1,431 @@
+// Hot Moves v3, part 2: games inspired by the original top-10 lists, all built from scratch:
+// Chess, Hot Charades (Heads Up-style), Who Knows Me? (Psych/Paired-style), Cup Pong (GamePigeon-style),
+// Two Keys (co-op, The Past Within/Codenames-inspired) and Draw & Guess (skribbl/Gartic-style, real-time).
+(function () {
+  const H = () => window.HM;
+  const G2 = {};
+
+  // ---------------- word & question banks (by level 0-4) ----------------
+  const WORDS = [
+    ['First kiss', 'Slow dance', 'Holding hands', 'Love letter', 'Candlelit dinner', 'Wedding vows', 'Bubble bath', 'Breakfast in bed', 'Cuddle', 'Wink'],
+    ['Lap dance', 'Skinny dipping', 'Hickey', 'Strip tease', 'Lingerie', 'Kiss on the neck', 'Booty call', 'Make-out session', 'Sexy selfie', 'Spanking'],
+    ['Blindfold', 'Handcuffs', 'Shower sex', 'Massage oil', 'Dirty talk', 'Quickie', 'Mile-high club', 'Walk of shame', 'Body shots', 'Moaning'],
+    ['Doggy style', 'Cowgirl', 'Sixty-nine', 'Vibrator', 'Edging', 'Morning sex', 'Car sex', 'Role play nurse', 'Kama Sutra', 'Orgasm'],
+    ['Deep throat', 'Reverse cowgirl', 'Multiple orgasms', 'Face sitting', 'Nipple clamps', 'Begging', 'Screaming orgasm', 'Body worship', 'Sex swing', 'Tantric sex'],
+  ];
+  const QUIZ = [
+    [
+      ['What’s {S}’s ideal date night?', ['Fancy dinner', 'Movie on the couch', 'Adventure outside', 'Cooking together']],
+      ['What does {S} notice first about {O}?', ['Eyes', 'Smile', 'Body', 'Voice']],
+      ['{S}’s favourite way to be comforted?', ['Long hug', 'Words', 'Food', 'Space, then a hug']],
+      ['Which would {S} rather get?', ['A surprise trip', 'A love letter', 'A massage', 'A gift']],
+      ['When does {S} feel most loved?', ['Quality time', 'Touch', 'Compliments', 'Help with things']],
+    ],
+    [
+      ['Where does {S} love being kissed most?', ['Neck', 'Lips', 'Ears', 'Collarbone']],
+      ['What outfit of {O}’s drives {S} wild?', ['Something formal', 'Gym clothes', 'Underwear', 'Nothing at all']],
+      ['{S}’s favourite time for romance?', ['Morning', 'Afternoon', 'Late night', 'Any time, always']],
+      ['What gets {S} in the mood fastest?', ['Kissing', 'Dirty talk', 'Massage', 'A look across the room']],
+      ['{S} would rather…', ['Be seduced', 'Do the seducing', 'Be surprised', 'Plan it together']],
+    ],
+    [
+      ['{S}’s favourite position?', ['On top', 'Underneath', 'From behind', 'Side by side']],
+      ['How loud is {S} in bed?', ['Silent', 'Soft sounds', 'Pretty loud', 'Neighbours know']],
+      ['Which would {S} try first?', ['Blindfold', 'Handcuffs', 'Role play', 'Mirror']],
+      ['{S}’s favourite foreplay?', ['Kissing', 'Oral', 'Hands', 'Teasing for ages']],
+      ['Best location in the house for {S}?', ['Bed', 'Shower', 'Couch', 'Kitchen counter']],
+    ],
+    [
+      ['{S} prefers it…', ['Slow & sensual', 'Fast & rough', 'Playful', 'Depends on the night']],
+      ['How many rounds would {S} want tonight?', ['One perfect one', 'Two', 'Three+', 'Until sunrise']],
+      ['{S}’s secret wish?', ['Being dominated', 'Dominating', 'Somewhere risky', 'A toy']],
+      ['What does {S} love {O} doing with their mouth?', ['Kissing everywhere', 'Oral', 'Whispering', 'Biting']],
+      ['{S}’s favourite toy idea?', ['Vibrator', 'Restraints', 'Blindfold', 'No toys needed']],
+    ],
+    [
+      ['Where would {S} want {O} to finish?', ['Their choice', 'Inside', 'On my body', 'In my mouth']],
+      ['What would {S} beg for?', ['More oral', 'Harder', 'Slower', 'Never stop']],
+      ['{S}’s wildest yes?', ['Anal play', 'Filming ourselves', 'Light bondage', 'Public risk']],
+      ['{S}’s favourite thing to hear in bed?', ['My name', 'Commands', 'Begging', 'How good I feel']],
+      ['How does {S} want tonight to end?', ['Exhausted', 'Cuddled', 'Ready for round 2', 'All of the above']],
+    ],
+  ];
+
+  // ======================= CHESS =======================
+  const KN = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+  const DI = [[-1, -1], [-1, 1], [1, -1], [1, 1]], OR = [[-1, 0], [1, 0], [0, -1], [0, 1]], AL = DI.concat(OR);
+  const colOf = k => (k === 'h' ? 'w' : 'b');
+  const VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
+  function attacked(b, sq, by) {
+    const r = sq >> 3, c = sq & 7;
+    const at = (rr, cc) => (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 ? b[rr * 8 + cc] : undefined);
+    const pd = by === 'w' ? 1 : -1;
+    for (const dc of [-1, 1]) { const p = at(r + pd, c + dc); if (p && p.c === by && p.t === 'P') return true; }
+    for (const [dr, dc] of KN) { const p = at(r + dr, c + dc); if (p && p.c === by && p.t === 'N') return true; }
+    for (const [dr, dc] of AL) { const p = at(r + dr, c + dc); if (p && p.c === by && p.t === 'K') return true; }
+    for (const [dr, dc] of AL) {
+      for (let k = 1; k < 8; k++) {
+        const p = at(r + dr * k, c + dc * k); if (p === undefined) break; if (!p) continue;
+        if (p.c === by && (p.t === 'Q' || (p.t === 'R' && (dr === 0 || dc === 0)) || (p.t === 'B' && dr !== 0 && dc !== 0))) return true;
+        break;
+      }
+    }
+    return false;
+  }
+  function pseudo(st, i) {
+    const b = st.b, p = b[i], r = i >> 3, c = i & 7, out = [];
+    const at = (rr, cc) => (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 ? b[rr * 8 + cc] : undefined);
+    const add = (rr, cc) => out.push(rr * 8 + cc);
+    if (p.t === 'P') {
+      const d = p.c === 'w' ? -1 : 1, start = p.c === 'w' ? 6 : 1;
+      if (at(r + d, c) === null) { add(r + d, c); if (r === start && at(r + 2 * d, c) === null) add(r + 2 * d, c); }
+      for (const dc of [-1, 1]) { const q = at(r + d, c + dc); if ((q && q.c !== p.c) || (q === null && st.ep === (r + d) * 8 + c + dc)) add(r + d, c + dc); }
+    } else if (p.t === 'N' || p.t === 'K') {
+      for (const [dr, dc] of p.t === 'N' ? KN : AL) { const q = at(r + dr, c + dc); if (q === null || (q && q.c !== p.c)) add(r + dr, c + dc); }
+      if (p.t === 'K') {
+        const row = p.c === 'w' ? 7 : 0, foe = p.c === 'w' ? 'b' : 'w';
+        if (r === row && c === 4 && !attacked(b, i, foe)) {
+          if (st.cast[p.c + 'K'] && !b[row * 8 + 5] && !b[row * 8 + 6] && b[row * 8 + 7] && b[row * 8 + 7].t === 'R' && !attacked(b, row * 8 + 5, foe) && !attacked(b, row * 8 + 6, foe)) add(row, 6);
+          if (st.cast[p.c + 'Q'] && !b[row * 8 + 3] && !b[row * 8 + 2] && !b[row * 8 + 1] && b[row * 8] && b[row * 8].t === 'R' && !attacked(b, row * 8 + 3, foe) && !attacked(b, row * 8 + 2, foe)) add(row, 2);
+        }
+      }
+    } else {
+      for (const [dr, dc] of p.t === 'B' ? DI : p.t === 'R' ? OR : AL) {
+        for (let k = 1; k < 8; k++) { const q = at(r + dr * k, c + dc * k); if (q === undefined) break; if (q === null) { add(r + dr * k, c + dc * k); continue; } if (q.c !== p.c) add(r + dr * k, c + dc * k); break; }
+      }
+    }
+    return out;
+  }
+  function apply(st, from, to) {
+    const b = st.b.map(x => (x ? { ...x } : null)), p = b[from];
+    let cap = b[to], ep = -1;
+    const cast = { ...st.cast };
+    if (p.t === 'P' && to === st.ep && !cap) { const vi = to + (p.c === 'w' ? 8 : -8); cap = b[vi]; b[vi] = null; }
+    if (p.t === 'P' && Math.abs(to - from) === 16) ep = (from + to) / 2;
+    if (p.t === 'K' && Math.abs(to - from) === 2) { const row = from & ~7; if (to > from) { b[row + 5] = b[row + 7]; b[row + 7] = null; } else { b[row + 3] = b[row]; b[row] = null; } }
+    b[to] = p; b[from] = null;
+    if (p.t === 'P' && (to >> 3 === 0 || to >> 3 === 7)) b[to] = { c: p.c, t: 'Q' };
+    if (p.t === 'K') { cast[p.c + 'K'] = false; cast[p.c + 'Q'] = false; }
+    for (const [sq, key] of [[63, 'wK'], [56, 'wQ'], [7, 'bK'], [0, 'bQ']]) if (from === sq || to === sq) cast[key] = false;
+    return { b, ep, cast, cap };
+  }
+  function legal(st, color) {
+    const out = [];
+    st.b.forEach((p, i) => {
+      if (!p || p.c !== color) return;
+      for (const to of pseudo(st, i)) {
+        const n = apply(st, i, to); const k = n.b.findIndex(x => x && x.c === color && x.t === 'K');
+        if (!attacked(n.b, k, color === 'w' ? 'b' : 'w')) out.push([i, to]);
+      }
+    });
+    return out;
+  }
+  const GLY = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+  G2.chess = {
+    name: 'Speed Chess', emoji: '♟️', desc: '40 moves each, then material decides. Lose your queen = pay.',
+    init(g) {
+      const back = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
+      g.b = Array(64).fill(null);
+      back.forEach((t, c) => { g.b[c] = { c: 'b', t }; g.b[56 + c] = { c: 'w', t }; g.b[8 + c] = { c: 'b', t: 'P' }; g.b[48 + c] = { c: 'w', t: 'P' }; });
+      g.cast = { wK: true, wQ: true, bK: true, bQ: true }; g.ep = -1; g.sel = -1; g.ply = 0; g.last = []; g.event = null; g.check = false;
+      g.turn = 'h'; // white starts
+    },
+    move(g, from, m) {
+      const { trig, nm, other } = H(); const col = colOf(from);
+      if (m.k === 'sel') { const i = m.i | 0; if (!g.b[i] || g.b[i].c !== col) return false; g.sel = i; return true; }
+      if (m.k !== 'to' || g.sel < 0) return false;
+      const to = m.i | 0;
+      if (!legal(g, col).some(([a, b]) => a === g.sel && b === to)) return false;
+      const n = apply(g, g.sel, to);
+      g.event = null;
+      if (n.cap && n.cap.t === 'Q') g.event = `Queen taken! ${trig('sunk', other(from))}`;
+      else if (n.cap && n.cap.t === 'R') g.event = `Rook taken! ${H().moment(other(from), 10)}`;
+      g.b = n.b; g.ep = n.ep; g.cast = n.cast; g.last = [g.sel, to]; g.sel = -1; g.ply++;
+      const foe = other(from), fc = colOf(foe);
+      const king = g.b.findIndex(x => x && x.c === fc && x.t === 'K');
+      g.check = attacked(g.b, king, col);
+      if (!legal(g, fc).length) { g.winner = g.check ? from : 'draw'; return true; }
+      if (g.ply >= 80) {
+        const mat = c => g.b.reduce((s, x) => s + (x && x.c === c ? VAL[x.t] : 0), 0);
+        const a = mat('w'), b = mat('b'); g.winner = a === b ? 'draw' : a > b ? 'h' : 'g';
+        g.event = `Move limit — material ${a}–${b}`; return true;
+      }
+      g.turn = foe;
+      if (g.check) g.event = g.event || `Check on ${nm(foe)}!`;
+      return true;
+    },
+    render(g, mine) {
+      const { esc } = H(); const me = H().mode === 'solo' ? g.turn : H().me;
+      const flip = H().mode !== 'solo' && H().me === 'g';
+      const targets = mine && g.sel >= 0 ? legal(g, colOf(me)).filter(([a]) => a === g.sel).map(([, b]) => b) : [];
+      let html = '<div class="chess">';
+      for (let k = 0; k < 64; k++) {
+        const i = flip ? 63 - k : k, p = g.b[i], r = i >> 3, c = i & 7;
+        const cls = ['sq', (r + c) % 2 ? 'dk' : 'lt', g.sel === i ? 'sel' : '', g.last.includes(i) ? 'lst' : '', targets.includes(i) ? 'tgt' : ''].join(' ');
+        const own = p && p.c === colOf(me);
+        const act = mine ? (targets.includes(i) ? `data-a="mv" data-k="to" data-i="${i}"` : own ? `data-a="mv" data-k="sel" data-i="${i}"` : '') : '';
+        html += `<button class="${cls}" ${act || 'disabled'}>${p ? `<span class="pc ${p.c}">${GLY[p.t]}</span>` : ''}</button>`;
+      }
+      html += '</div>';
+      return `${g.event ? `<p class="notice big2">${esc(g.event)}</p>` : ''}${html}<p class="muted small">Move ${Math.floor(g.ply / 2) + 1}/40 · ${H().nm('h')} ⚪ vs ⚫ ${H().nm('g')}</p>`;
+    },
+    mark: k => (k === 'h' ? '⚪' : '⚫'),
+  };
+
+  // ======================= HOT CHARADES (Heads Up-style) =======================
+  G2.charades = {
+    name: 'Hot Charades', emoji: '🎭', desc: 'Act out spicy words, no talking. 45 s each, most guessed wins.',
+    init(g) { g.round = 0; g.actor = g.turn; g.word = null; g.score = { h: 0, g: 0 }; g.used = []; g.end = 0; g.state = 'ready'; },
+    nextWord(g) {
+      const L = H().S.lvl, list = WORDS[L].concat(L > 0 ? WORDS[L - 1] : []);
+      const left = list.filter(w => !g.used.includes(w)); const pool = left.length ? left : list;
+      g.word = pool[H().rnd(pool.length)]; g.used.push(g.word);
+    },
+    move(g, from, m) {
+      const S = H().S;
+      if (m.k === 'begin' && g.state === 'ready' && from === g.actor) { g.state = 'live'; g.end = Date.now() + 45000; S.timer = { end: g.end, sec: 45 }; this.nextWord(g); return true; }
+      if (g.state !== 'live') return false;
+      if ((m.k === 'timeup' && Date.now() >= g.end - 500) || Date.now() > g.end + 1500) {
+        S.timer = null;
+        if (g.round === 0) { g.round = 1; g.actor = H().other(g.actor); g.turn = g.actor; g.state = 'ready'; g.word = null; }
+        else { g.state = 'done'; g.winner = g.score.h === g.score.g ? 'draw' : g.score.h > g.score.g ? 'h' : 'g'; }
+        return true;
+      }
+      if (from !== g.actor) return false;
+      if (m.k === 'got') { g.score[g.actor]++; this.nextWord(g); return true; }
+      if (m.k === 'skip') { this.nextWord(g); return true; }
+      return false;
+    },
+    onTimeUp: true,
+    view(g, k) { if (g.actor !== k) g.word = g.word ? '•••' : null; },
+    render(g, mine) {
+      const { esc, nm } = H(); const solo = H().mode === 'solo';
+      const actor = nm(g.actor), isActor = solo || H().me === g.actor;
+      const sc = `<p class="muted small">${esc(nm('h'))} ${g.score.h} · ${g.score.g} ${esc(nm('g'))}</p>`;
+      if (g.state === 'ready') return `${sc}<div class="big">🎭</div><p>${esc(actor)} acts, the other guesses out loud. No talking, no pointing at words!</p>${isActor ? `<button class="btn" data-a="mv" data-k="begin">Start 45 s</button>` : `<p class="muted">Waiting for ${esc(actor)} to start…</p>`}`;
+      if (isActor) return `${sc}<div class="timer" id="timer" data-end="${H().S.timer ? H().S.timer.end : 0}" data-sec="45"><div class="ring"><span id="tleft">45</span></div></div>
+        <div class="card huge2">${esc(g.word || '')}</div>${solo ? '<p class="muted small">Hold the phone so only the actor can see it.</p>' : ''}
+        <div class="seg"><button class="btn" data-a="mv" data-k="got">Got it ✓</button><button class="btn ghost" data-a="mv" data-k="skip">Skip</button></div>`;
+      return `${sc}<div class="timer" id="timer" data-end="${H().S.timer ? H().S.timer.end : 0}" data-sec="45"><div class="ring"><span id="tleft">45</span></div></div><div class="big">👀</div><h3>Guess what ${esc(actor)} is acting!</h3><p class="muted">Shout it out — they tap when you get it.</p>`;
+    },
+    mark: () => '🎭',
+  };
+
+  // ======================= WHO KNOWS ME? (Psych/Paired-style) =======================
+  G2.quiz = {
+    name: 'Who Knows Me?', emoji: '💞', desc: 'Answer about yourself in secret; your partner guesses. 6 questions.', simul: true,
+    init(g) { g.n = 0; g.subj = g.turn; g.q = null; g.ans = null; g.guess = null; g.score = { h: 0, g: 0 }; g.used = []; this.newQ(g); },
+    newQ(g) {
+      const L = H().S.lvl, pool = QUIZ[L].concat(L > 0 ? QUIZ[L - 1] : []);
+      let i = H().rnd(pool.length), tries = 0; while (g.used.includes(pool[i][0]) && tries++ < 20) i = H().rnd(pool.length);
+      g.used.push(pool[i][0]); g.q = pool[i]; g.ans = null; g.guess = null; g.reveal = false;
+    },
+    move(g, from, m) {
+      const { other } = H();
+      if (m.k === 'ans' && from === g.subj && g.ans == null) { g.ans = m.i | 0; }
+      else if (m.k === 'guess' && from !== g.subj && g.guess == null) { g.guess = m.i | 0; }
+      else if (m.k === 'next' && g.reveal) {
+        g.n++;
+        if (g.n >= 6) { g.winner = g.score.h === g.score.g ? 'draw' : g.score.h > g.score.g ? 'h' : 'g'; return true; }
+        g.subj = other(g.subj); g.turn = g.subj; this.newQ(g); return true;
+      } else return false;
+      if (g.ans != null && g.guess != null && !g.reveal) {
+        g.reveal = true;
+        if (g.ans === g.guess) { g.score[other(g.subj)] += 2; g.event = 'Nailed it! +2'; } else { g.score[g.subj] += 1; g.event = `Wrong! ${H().moment(other(g.subj), 10)}`; }
+      }
+      return true;
+    },
+    view(g, k) { if (!g.reveal) { if (g.subj !== k) g.ans = g.ans == null ? null : -1; else g.guess = g.guess == null ? null : -1; } },
+    render(g) {
+      const { esc, nm, other } = H(); const solo = H().mode === 'solo';
+      const me = solo ? (g.ans == null ? g.subj : other(g.subj)) : H().me;
+      const q = g.q[0].replace(/\{S\}/g, () => nm(g.subj)).replace(/\{O\}/g, () => nm(other(g.subj)));
+      const sc = `<p class="muted small">Q ${Math.min(6, g.n + 1)}/6 · ${esc(nm('h'))} ${g.score.h} · ${g.score.g} ${esc(nm('g'))}</p>`;
+      if (g.reveal) return `${sc}<h3>${esc(q)}</h3><div class="reveal"><div class="flip"><b>${esc(nm(g.subj))} said</b><span>${esc(g.q[1][g.ans])}</span></div><div class="flip"><b>${esc(nm(other(g.subj)))} guessed</b><span>${esc(g.q[1][g.guess])}</span></div></div>
+        ${g.event ? `<p class="notice big2">${esc(g.event)}</p>` : ''}${g.winner ? '' : `<button class="btn" data-a="mv" data-k="next">Next question</button>`}`;
+      const isSubj = me === g.subj, done = isSubj ? g.ans != null : g.guess != null;
+      if (done) return `${sc}<div class="spin"></div><p class="muted">Locked in 🔒 — waiting for ${esc(nm(other(me)))}…</p>`;
+      return `${sc}<p class="kicker">${isSubj ? 'Answer honestly — secret' : `Guess ${esc(nm(g.subj))}’s answer`}</p><h3>${esc(q)}</h3>
+        ${g.q[1].map((o, i) => `<button class="opt" data-a="mv" data-k="${isSubj ? 'ans' : 'guess'}" data-i="${i}" data-as="${me}">${esc(o)}</button>`).join('')}`;
+    },
+    mark: () => '💞',
+  };
+
+  // ======================= CUP PONG (GamePigeon-style) =======================
+  const CUPS = [[0.5, 0.12], [0.41, 0.2], [0.59, 0.2], [0.32, 0.28], [0.5, 0.28], [0.68, 0.28]];
+  const CR = 0.06;
+  G2.pong = {
+    name: 'Cup Pong', emoji: '🥤', desc: 'Swipe up to throw. Every cup you sink = they pay. 2 throws a turn.',
+    init(g) { g.cups = { h: [1, 1, 1, 1, 1, 1], g: [1, 1, 1, 1, 1, 1] }; g.throws = 0; g.hits = 0; g.last = null; g.event = null; },
+    move(g, from, m) {
+      if (m.k !== 'throw') return false;
+      const { rnd, other, moment, nm } = H();
+      const dx = Math.max(-1, Math.min(1, +m.dx || 0)), dy = Math.max(-1.5, Math.min(0, +m.dy || 0));
+      const jit = () => (rnd(1000) / 1000 - 0.5) * 0.05;
+      const x = 0.5 + dx * 0.9 + jit(), y = 0.92 + dy * 0.75 + jit();
+      const foe = other(from), cups = g.cups[foe];
+      const hit = CUPS.findIndex(([cx, cy], i) => cups[i] && (x - cx) ** 2 + (y - cy) ** 2 < CR * CR);
+      g.last = { x, y, hit: hit >= 0, by: from }; g.throws++; g.event = null;
+      if (hit >= 0) { cups[hit] = 0; g.hits++; g.event = `Sunk a cup! ${moment(foe, 10)}`; }
+      if (!cups.some(Boolean)) { g.winner = from; return true; }
+      if (g.throws >= 2) {
+        if (g.hits >= 2) g.event = `🔥 Balls back! ${nm(from)} throws again.`; else g.turn = foe;
+        g.throws = 0; g.hits = 0;
+      }
+      return true;
+    },
+    render(g, mine) {
+      const { esc, nm, other } = H(); const solo = H().mode === 'solo';
+      const me = solo ? g.turn : H().me, foe = other(me);
+      const target = solo ? other(g.turn) : (g.turn === me ? foe : me);
+      const cups = g.cups[target].map((a, i) => (a ? `<i class="cup" style="--x:${CUPS[i][0]};--y:${CUPS[i][1]}"></i>` : '')).join('');
+      const ball = g.last && g.last.by === other(target) ? `<i class="pball ${g.last.hit ? 'in' : ''}" style="--x:${Math.max(0, Math.min(1, g.last.x))};--y:${Math.max(0, Math.min(1, g.last.y))}"></i>` : '';
+      return `${g.event ? `<p class="notice big2">${esc(g.event)}</p>` : ''}
+        <div class="pongfield" ${mine ? 'data-swipe="pong"' : ''}>${cups}${ball}<i class="pstart">${mine ? '⚪' : ''}</i><span class="plab">${esc(nm(target))}’s cups</span></div>
+        <p class="muted small">${esc(nm('h'))} ${g.cups.h.filter(Boolean).length} cups · ${g.cups.g.filter(Boolean).length} cups ${esc(nm('g'))}${mine ? ` · throw ${g.throws + 1}/2 — swipe up from the ball` : ''}</p>`;
+    },
+    mark: () => '🥤',
+  };
+
+  // ======================= TWO KEYS (co-op, two phones) =======================
+  const SYM = ['💋', '🔥', '🍒', '🌙', '⭐', '🍑', '💎', '🔔'];
+  G2.keys = {
+    name: 'Two Keys (co-op)', emoji: '🗝️', desc: 'Two phones only. One sees the symbols, one has the legend. Crack 3 locks in 2 min — together.', duoOnly: true, simul: true,
+    init(g) {
+      const { rnd } = H();
+      const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]; for (let i = 9; i > 0; i--) { const j = rnd(i + 1); [digits[i], digits[j]] = [digits[j], digits[i]]; }
+      g.legend = SYM.map((s, i) => [s, digits[i]]);
+      g.locks = [0, 1, 2].map(() => [0, 1, 2, 3].map(() => rnd(8)));
+      g.lock = 0; g.entry = ''; g.state = 'ready'; g.end = 0; g.wrong = 0; g.see = g.turn; g.type = H().other(g.turn);
+    },
+    onTimeUp: true,
+    move(g, from, m) {
+      const S = H().S;
+      if (m.k === 'begin' && g.state === 'ready') { g.state = 'live'; g.end = Date.now() + 120000; S.timer = { end: g.end, sec: 120 }; return true; }
+      if (g.state !== 'live') return false;
+      if (m.k === 'timeup' && Date.now() >= g.end - 500) { g.state = 'fail'; S.timer = null; g.winner = 'draw'; g.coop = 'fail'; g.event = 'Time’s up — you both owe each other one.'; return true; }
+      if (from !== g.type) return false;
+      if (m.k === 'digit' && g.entry.length < 4) { g.entry += String((m.i | 0) % 10); }
+      else if (m.k === 'clear') g.entry = '';
+      else if (m.k === 'enter' && g.entry.length === 4) {
+        const want = g.locks[g.lock].map(s => g.legend[s][1]).join('');
+        if (g.entry === want) {
+          g.lock++; g.entry = ''; g.event = `🔓 Lock ${g.lock} open!`;
+          if (g.lock >= 3) { g.state = 'win'; S.timer = null; g.winner = 'draw'; g.coop = 'win'; g.event = 'All 3 locks open — teamwork! 💞'; }
+        } else { g.entry = ''; g.wrong++; g.end -= 8000; if (S.timer) S.timer.end = g.end; g.event = 'Wrong code — minus 8 seconds!'; }
+      } else return false;
+      return true;
+    },
+    view(g, k) { if (k === g.type) g.locks = g.locks.map(() => []); else g.legend = []; },
+    render(g) {
+      const { esc, nm } = H(); const me = H().me;
+      const sees = me === g.see;
+      const head = `${g.event ? `<p class="notice big2">${esc(g.event)}</p>` : ''}<p class="muted small">Lock ${Math.min(3, g.lock + 1)}/3 · wrong codes cost 8 s</p>`;
+      if (g.state === 'ready') return `${head}<div class="big">🗝️</div><p><b>${esc(nm(g.see))}</b> sees the symbols. <b>${esc(nm(g.type))}</b> has the legend & keypad. Talk it through — fast!</p><button class="btn" data-a="mv" data-k="begin">Start the clock</button>`;
+      const ring = `<div class="timer" id="timer" data-end="${H().S.timer ? H().S.timer.end : 0}" data-sec="120"><div class="ring"><span id="tleft">120</span></div></div>`;
+      if (sees) return `${head}${ring}<div class="symrow">${(g.locks[g.lock] || []).map(s => `<span>${SYM[s]}</span>`).join('')}</div><p class="muted">Describe these to ${esc(nm(g.type))} — in order.</p>`;
+      return `${head}${ring}<div class="legend">${g.legend.map(([s, d]) => `<span>${s} = <b>${d}</b></span>`).join('')}</div>
+        <div class="entry">${esc(g.entry.padEnd(4, '·'))}</div>
+        <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button class="key" data-a="mv" data-k="digit" data-i="${d}">${d}</button>`).join('')}<button class="key" data-a="mv" data-k="clear">⌫</button><button class="key" data-a="mv" data-k="digit" data-i="0">0</button><button class="key ok" data-a="mv" data-k="enter">✓</button></div>`;
+    },
+    mark: () => '🗝️',
+  };
+
+  // ======================= DRAW & GUESS (skribbl-style, real-time) =======================
+  G2.draw = {
+    name: 'Draw & Guess', emoji: '🎨', desc: 'Draw spicy words, partner types guesses. 2 rounds each, 60 s.', rt: true,
+    init(g) { g.seed = H().rnd(1e9); },
+    mount(el, X) {
+      const { esc, nm, other, rnd } = H();
+      el.innerHTML = `<div class="rthud" id="dhud"></div><div class="word" id="dword"></div><div class="rtbox" id="dbox"></div>
+        <div class="guessrow" id="dgr"><input id="dguess" placeholder="Type your guess…" autocomplete="off" autocapitalize="off"><button class="btn" id="dsend">Guess</button></div>
+        <div class="seg" id="dtools"><button class="chip" id="dclear">Clear</button><button class="chip" id="dskip">Skip word</button></div>`;
+      const hud = el.querySelector('#dhud'), wordEl = el.querySelector('#dword');
+      const cv = document.createElement('canvas'); cv.className = 'rtc drawc'; el.querySelector('#dbox').appendChild(cv);
+      const dpr = Math.min(3, window.devicePixelRatio || 1);
+      const W = Math.min(el.clientWidth || 340, 420), Hh = Math.min(W * 1.05, window.innerHeight - 330);
+      cv.style.width = W + 'px'; cv.style.height = Hh + 'px'; cv.width = W * dpr; cv.height = Hh * dpr;
+      const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const R = { round: 0, drawer: X.g.turn, word: null, end: 0, score: { h: 0, g: 0 }, msg: '', used: [] };
+      const strokes = []; let cur = null, outBuf = [];
+      const L = H().S.lvl;
+      const isDrawer = () => X.solo || R.drawer === X.me;
+      function paintAll() {
+        ctx.fillStyle = '#fff8f2'; ctx.fillRect(0, 0, W, Hh);
+        for (const s of strokes) { ctx.strokeStyle = '#1a0b10'; ctx.lineWidth = 4; ctx.beginPath(); s.forEach(([x, y], i) => (i ? ctx.lineTo(x * W, y * Hh) : ctx.moveTo(x * W, y * Hh))); if (s.length === 1) ctx.lineTo(s[0][0] * W + 0.1, s[0][1] * Hh); ctx.stroke(); }
+      }
+      function hudPaint() {
+        const tl = Math.max(0, Math.ceil((R.end - Date.now()) / 1000));
+        hud.innerHTML = `<span class="on">🔴 ${esc(nm('h'))} ${R.score.h}</span><span>Round ${Math.min(4, R.round + 1)}/4 · ⏱ ${R.end ? tl : '—'}s</span><span class="on">${R.score.g} ${esc(nm('g'))} 🟡</span>`;
+        const d = isDrawer();
+        wordEl.innerHTML = R.word ? (d ? `${X.solo ? `<button class="chip" id="dpeek">👀 ${esc(nm(R.drawer))}: hold to see the word</button>` : `Draw: <b>${esc(R.word)}</b>`}` : `${esc(nm(R.drawer))} is drawing…`) : esc(R.msg || 'Get ready…');
+        el.querySelector('#dgr').style.display = !d || X.solo ? 'flex' : 'none';
+        el.querySelector('#dtools').style.display = d ? 'flex' : 'none';
+        const pk = el.querySelector('#dpeek');
+        if (pk) { const show = () => { pk.textContent = R.word; }, hide = () => { pk.textContent = `👀 ${nm(R.drawer)}: hold to see the word`; }; pk.onpointerdown = show; pk.onpointerup = hide; pk.onpointerleave = hide; }
+      }
+      function newWord() {
+        const list = WORDS[L].concat(L > 0 ? WORDS[L - 1] : []);
+        const left = list.filter(w => !R.used.includes(w)); const pool = left.length ? left : list;
+        R.word = pool[rnd(pool.length)]; R.used.push(R.word);
+      }
+      const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      function broadcast(extra) {
+        if (!X.isHost) return;
+        const forGuest = { t: 'dg', round: R.round, drawer: R.drawer, end: R.end, score: R.score, msg: R.msg, word: R.drawer === 'g' ? R.word : (R.word ? '?' : null), ...extra };
+        X.send(forGuest);
+      }
+      function startRound() {
+        if (!X.isHost) return;
+        if (R.round >= 4) { const w = R.score.h === R.score.g ? 'draw' : R.score.h > R.score.g ? 'h' : 'g'; X.end(w); return; }
+        R.drawer = R.round % 2 === 0 ? X.g.turn : other(X.g.turn);
+        strokes.length = 0; paintAll(); newWord(); R.end = Date.now() + 60000; R.msg = '';
+        broadcast({ clear: 1 }); hudPaint();
+      }
+      function finishRound(guessed) {
+        if (!X.isHost) return;
+        const tl = Math.max(0, Math.ceil((R.end - Date.now()) / 1000));
+        if (guessed) { const pts = 1 + Math.round(tl / 15); R.score[other(R.drawer)] += pts; R.score[R.drawer] += 1; R.msg = `✅ “${R.word}” guessed! +${pts}`; X.event(`🎨 Got it: ${R.word}!`); }
+        else { R.msg = `⏰ It was “${R.word}”`; X.event(`🎨 Time! It was “${R.word}”. ${H().moment(R.drawer, 10)}`); }
+        R.word = null; R.end = 0; R.round++;
+        broadcast(); hudPaint();
+        setTimeout(startRound, 2500);
+      }
+      function guess(text) {
+        if (X.isHost) { if (R.word && norm(text) && norm(text) === norm(R.word)) finishRound(true); else if (R.word) X.event(`❌ “${text}”`); }
+        else X.send({ t: 'gs', text });
+      }
+      const pos = e => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 1000) / 1000, Math.round((e.clientY - r.top) / r.height * 1000) / 1000]; };
+      cv.addEventListener('pointerdown', e => { if (!isDrawer() || !R.word) return; cv.setPointerCapture(e.pointerId); cur = [pos(e)]; strokes.push(cur); outBuf.push({ n: 1, p: cur[0] }); paintAll(); });
+      cv.addEventListener('pointermove', e => { if (!cur) return; const p = pos(e); cur.push(p); outBuf.push({ p }); paintAll(); });
+      cv.addEventListener('pointerup', () => { cur = null; });
+      const flush = setInterval(() => { if (outBuf.length) { X.send({ t: 'st', b: outBuf }); outBuf = []; } }, 60);
+      el.querySelector('#dclear').onclick = () => { strokes.length = 0; paintAll(); X.send({ t: 'clr' }); };
+      el.querySelector('#dskip').onclick = () => { if (X.isHost) { newWord(); R.end -= 10000; broadcast(); hudPaint(); } else X.send({ t: 'skip' }); };
+      const inp = el.querySelector('#dguess');
+      const send = () => { const v = inp.value.trim(); if (v) { guess(v); inp.value = ''; } };
+      el.querySelector('#dsend').onclick = send; inp.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+      function onPeer(d) {
+        if (d.t === 'st' && Array.isArray(d.b)) { for (const s of d.b) { const p = [+s.p[0] || 0, +s.p[1] || 0]; if (s.n) { cur = [p]; strokes.push(cur); } else if (strokes.length) strokes[strokes.length - 1].push(p); } cur = null; paintAll(); return; }
+        if (d.t === 'clr') { strokes.length = 0; paintAll(); return; }
+        if (X.isHost) {
+          if (d.t === 'gs') guess(String(d.text || '').slice(0, 40));
+          if (d.t === 'skip' && R.drawer === 'g') { newWord(); R.end -= 10000; broadcast(); hudPaint(); }
+          return;
+        }
+        if (d.t === 'dg') {
+          R.round = +d.round | 0; R.drawer = d.drawer === 'g' ? 'g' : 'h'; R.end = +d.end || 0; R.score = { h: +d.score.h | 0, g: +d.score.g | 0 }; R.msg = String(d.msg || ''); R.word = d.word == null ? null : String(d.word);
+          if (d.clear) { strokes.length = 0; paintAll(); }
+          hudPaint();
+        }
+      }
+      paintAll(); hudPaint();
+      const tick = setInterval(() => { hudPaint(); if (X.isHost && R.word && R.end && Date.now() > R.end) finishRound(false); }, 500);
+      const t0 = setTimeout(startRound, 1200);
+      return { onPeer, destroy() { clearInterval(flush); clearInterval(tick); clearTimeout(t0); } };
+    },
+    mark: () => '🎨',
+  };
+
+  window.HM_GAMES2 = G2;
+})();

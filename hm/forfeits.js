@@ -12,7 +12,7 @@ TAGS.push(
 );
 // Nudes, sexts and voice notes are covered by the existing 'photos' tag.
 
-const f = (t, tags, sec, r) => ({ t, tags: tags || [], sec: sec || 0, r: r || null });
+const f = (t, tags, sec, r, n) => ({ t, tags: tags || [], sec: sec || 0, r: r || null, n: n || 1 });
 
 window.FORFEITS = [
   // 0 · Mild
@@ -33,6 +33,8 @@ window.FORFEITS = [
   ],
   // 1 · Flirty
   [
+    f('Kiss {P} every time it’s your turn — for the next 2 games.', [], 0, '{M} kisses {P} every turn 💋', 2),
+    f('Play the next 2 games holding {P}’s hand under the table.', [], 0, '{M} holds {P}’s hand 🤝', 2),
     f('Top off — play the next game topless.', ['strip'], 0, '{M} topless 👀'),
     f('Pants or skirt off — play the next game in your underwear below.', ['strip'], 0, '{M} pantsless 🩲'),
     f('Kiss {P}’s neck until they make a sound.', [], 45),
@@ -49,6 +51,10 @@ window.FORFEITS = [
   ],
   // 2 · Hot
   [
+    f('Suck {P}’s toes every time you score — for the next 2 games.', [], 0, '{M} sucks {P}’s toes per point 🦶', 2),
+    f('Lose one item of clothing every time you lose a point — next 2 games.', ['strip'], 0, '{M} strips per lost point 👀', 2),
+    f('Moan out loud every time {P} scores — next 2 games.', [], 0, '{M} moans when {P} scores 😩', 2),
+    f('Sit between {P}’s legs, back to their chest, for the next 2 games. Their hands wander.', [], 0, '{M} in {P}’s lap, hands wander 🔥', 2),
     f('Top and bottoms off — play the next game in your underwear.', ['strip'], 0, '{M} in underwear only 👀'),
     f('Underwear off, clothes back on — play the next game commando.', ['strip'], 0, '{M} commando 😈'),
     f('Undress {P} to their underwear, kissing each new bit of skin.', ['strip'], 60),
@@ -66,6 +72,9 @@ window.FORFEITS = [
   ],
   // 3 · Wild
   [
+    f('Go down on {P} while they play the entire next game.', ['oral'], 0, '{M} goes down on {P} all game 🔥', 1),
+    f('Play the next 3 games naked.', ['strip'], 0, '{M} naked for 3 games 🔥', 3),
+    f('Every point {P} scores in the next 2 games = 10 seconds of your mouth anywhere they choose.', ['oral'], 0, '{P} scores = 10 s of {M}’s mouth 👅', 2),
     f('Everything off. Play the rest of the night naked.', ['strip'], 0, '{M} naked all night 🔥'),
     f('Bottoms off — play the next game bottomless.', ['strip'], 0, '{M} bottomless 🍑'),
     f('Naked for the next game — and {P}’s hands may wander whenever they like.', ['strip'], 0, '{M} naked, {P}’s hands free 🔥'),
@@ -83,6 +92,9 @@ window.FORFEITS = [
   ],
   // 4 · XXX
   [
+    f('Oral on {P} for the whole next game — stop only if they say so.', ['oral'], 0, '{M} pleasures {P} all game 🔞', 1),
+    f('Next 2 games: every time {P} scores, they get 20 seconds of sex in any position.', [], 0, '{P} scores = 20 s of sex 🔞', 2),
+    f('Wear a toy that {P} controls for the next 2 games.', ['toys'], 0, '{P} controls {M}’s toy 🎮', 2),
     f('Go down on {P} until they say stop.', ['oral'], 120),
     f('Mouth only between {P}’s legs — hands behind your back.', ['oral', 'restraint'], 60),
     f('69 for the timer. First to break owes the other a finish later.', ['oral'], 60),
@@ -117,3 +129,12 @@ window.TRIGGERS = {
   sunk: ['{M} owes {P} a kiss 💋', '{M} loses one item of clothing 👀', '{M} loses an item — and {P} gets 20 seconds of hands anywhere 🔥', '{M} strips one item and goes down on {P} for 15 seconds 🔥', '{M}: 30 seconds of whatever {P} wants 🔞'],
   sunkTags: [[], ['strip'], ['strip'], ['strip', 'oral'], []],
 };
+
+// Wild Cards: every 3rd game a random event for BOTH players.
+window.WILDS = [
+  ['Wild Card! Swap one item of clothing with each other.', 'Wild Card! 60-second make-out break — no hands below the neck.', 'Wild Card! Both whisper your favourite thing about the other.'],
+  ['Wild Card! Both lose one item of clothing.', 'Wild Card! Next game is played sitting skin-to-skin.', 'Wild Card! 90-second make-out break, hands anywhere above the waist.'],
+  ['Wild Card! Both play the next game in underwear only.', 'Wild Card! Shower break — 3 minutes together, then back to the game.', 'Wild Card! Each of you names one rule the other must follow next game.'],
+  ['Wild Card! Both naked for the next game.', 'Wild Card! 2-minute oral break — loser of a coin flip goes first.', 'Wild Card! The next game’s loser does TWO forfeits.'],
+  ['Wild Card! 3-minute sex break — position of the current leader’s choice.', 'Wild Card! 69 for 60 seconds, then back to it.', 'Wild Card! Both naked; the next game’s winner gets finished however they want.'],
+];
