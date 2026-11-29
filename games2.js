@@ -398,20 +398,32 @@
       const { esc, nm, other, rnd } = H();
       el.innerHTML = `<div class="rthud" id="dhud"></div><div class="word" id="dword"></div><div class="rtbox" id="dbox"></div>
         <div class="guessrow" id="dgr"><input id="dguess" placeholder="Type your guess…" autocomplete="off" autocapitalize="off"><button class="btn" id="dsend">Guess</button></div>
-        <div class="seg" id="dtools"><button class="chip" id="dclear">Clear</button><button class="chip" id="dskip">Skip word</button></div>`;
+        <div class="seg" id="dtools"><button class="chip" id="dundo">Undo</button><button class="chip" id="dclear">Clear</button><button class="chip" id="dskip">Skip word</button></div>`;
       const hud = el.querySelector('#dhud'), wordEl = el.querySelector('#dword');
       const cv = document.createElement('canvas'); cv.className = 'rtc drawc'; el.querySelector('#dbox').appendChild(cv);
       const dpr = Math.min(3, window.devicePixelRatio || 1);
-      const W = Math.min(el.clientWidth || 340, 420), Hh = Math.min(W * 1.05, window.innerHeight - 330);
+      // the canvas gets nearly the whole screen: drawing on a phone needs room, and the chrome
+      // below it is compact. Old sizing reserved ~330px and left a sliver to draw on.
+      const W = Math.min(el.clientWidth || 340, 440), Hh = Math.max(200, Math.min(W * 1.15, window.innerHeight - 240));
       cv.style.width = W + 'px'; cv.style.height = Hh + 'px'; cv.width = W * dpr; cv.height = Hh * dpr;
       const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       const R = { round: 0, drawer: X.g.turn, word: null, end: 0, score: { h: 0, g: 0 }, msg: '', used: [] };
       const strokes = []; let cur = null, outBuf = [];
       const L = H().S.lvl;
       const isDrawer = () => X.solo || R.drawer === X.me;
+      // finger-friendly: thicker line, quadratic smoothing through midpoints.
+      function drawStroke(s) {
+        if (!s.length) return;
+        if (s.length === 1) { ctx.fillStyle = '#1a0b10'; ctx.beginPath(); ctx.arc(s[0][0] * W, s[0][1] * Hh, 2.4, 0, 7); ctx.fill(); return; }
+        ctx.strokeStyle = '#1a0b10'; ctx.lineWidth = 5.5; ctx.beginPath();
+        ctx.moveTo(s[0][0] * W, s[0][1] * Hh);
+        for (let i = 1; i < s.length - 1; i++) ctx.quadraticCurveTo(s[i][0] * W, s[i][1] * Hh, (s[i][0] + s[i + 1][0]) / 2 * W, (s[i][1] + s[i + 1][1]) / 2 * Hh);
+        ctx.lineTo(s[s.length - 1][0] * W, s[s.length - 1][1] * Hh);
+        ctx.stroke();
+      }
       function paintAll() {
         ctx.fillStyle = '#fff8f2'; ctx.fillRect(0, 0, W, Hh);
-        for (const s of strokes) { ctx.strokeStyle = '#1a0b10'; ctx.lineWidth = 4; ctx.beginPath(); s.forEach(([x, y], i) => (i ? ctx.lineTo(x * W, y * Hh) : ctx.moveTo(x * W, y * Hh))); if (s.length === 1) ctx.lineTo(s[0][0] * W + 0.1, s[0][1] * Hh); ctx.stroke(); }
+        for (const s of strokes) drawStroke(s);
       }
       function hudPaint() {
         const tl = Math.max(0, Math.ceil((R.end - Date.now()) / 1000));
@@ -456,9 +468,15 @@
       }
       const pos = e => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 1000) / 1000, Math.round((e.clientY - r.top) / r.height * 1000) / 1000]; };
       cv.addEventListener('pointerdown', e => { if (!isDrawer() || !R.word) return; cv.setPointerCapture(e.pointerId); cur = [pos(e)]; strokes.push(cur); outBuf.push({ n: 1, p: cur[0] }); paintAll(); });
-      cv.addEventListener('pointermove', e => { if (!cur) return; const p = pos(e); cur.push(p); outBuf.push({ p }); paintAll(); });
+      // coalesced events: fingers report at high rate — take every sample so curves stay smooth
+      cv.addEventListener('pointermove', e => {
+        if (!cur) return;
+        for (const ev of (e.getCoalescedEvents ? e.getCoalescedEvents() : [e])) { const p = pos(ev); cur.push(p); outBuf.push({ p }); }
+        paintAll();
+      });
       cv.addEventListener('pointerup', () => { cur = null; });
       const flush = setInterval(() => { if (outBuf.length) { X.send({ t: 'st', b: outBuf }); outBuf = []; } }, 60);
+      el.querySelector('#dundo').onclick = () => { if (strokes.length) { strokes.pop(); paintAll(); X.send({ t: 'undo' }); } };
       el.querySelector('#dclear').onclick = () => { strokes.length = 0; paintAll(); X.send({ t: 'clr' }); };
       el.querySelector('#dskip').onclick = () => { if (X.isHost) { newWord(); R.end -= 10000; broadcast(); hudPaint(); } else X.send({ t: 'skip' }); };
       const inp = el.querySelector('#dguess');
@@ -467,6 +485,7 @@
       function onPeer(d) {
         if (d.t === 'st' && Array.isArray(d.b)) { for (const s of d.b) { const p = [+s.p[0] || 0, +s.p[1] || 0]; if (s.n) { cur = [p]; strokes.push(cur); } else if (strokes.length) strokes[strokes.length - 1].push(p); } cur = null; paintAll(); return; }
         if (d.t === 'clr') { strokes.length = 0; paintAll(); return; }
+        if (d.t === 'undo') { if (strokes.length) { strokes.pop(); paintAll(); } return; }
         if (X.isHost) {
           if (d.t === 'gs') guess(String(d.text || '').slice(0, 40));
           if (d.t === 'skip' && R.drawer === 'g') { newWord(); R.end -= 10000; broadcast(); hudPaint(); }

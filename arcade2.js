@@ -600,12 +600,12 @@
           const sched = [];
           let f = 50;
           while (f < 5600) {
-            const n = rand() < 0.22 ? 2 : rand() < 0.06 ? 3 : 1;
+            const n = rand() < 0.32 ? 2 : rand() < 0.09 ? 3 : 1;
             for (let i = 0; i < n; i++) {
               const r = rand();
-              sched.push({ f: f + i * 4, t: r < (challenge ? 0.2 : 0.14) ? 'bomb' : FRUIT[Math.floor(rand() * 5)], x: 0.12 + rand() * 0.76, vx: (rand() - 0.5) * 0.008, vy: -(0.018 + rand() * 0.008), r: 0.055 });
+              sched.push({ f: f + i * 4, t: r < (challenge ? 0.2 : 0.14) ? 'bomb' : FRUIT[Math.floor(rand() * 5)], x: 0.12 + rand() * 0.76, vx: (rand() - 0.5) * 0.008, vy: -(0.018 + rand() * 0.008), r: 0.082 });
             }
-            f += (challenge ? 34 : 46) + rand() * 30;
+            f += (challenge ? 26 : 36) + rand() * 22;
           }
           sched.sort((a, b) => a.f - b.f);
           return { sched };

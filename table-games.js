@@ -70,7 +70,7 @@
   }
   const makeBall = hole => ({ x: hole.start[0], y: hole.start[1], strokes: 0, done: false, path: [] });
   const golf = {
-    name: 'After Dark Mini Golf', emoji: '⛳', desc: 'Play the same live course on both phones. Bank off the edges and avoid sand.', simul: true,
+    name: 'After Dark Mini Golf', emoji: '⛳', desc: 'Read the green yourself: aim, judge power, bank off edges, dodge sand and the wall.', simul: true,
     init(g) {
       g.offset = H().rnd(holes.length); g.hole = 0; g.limit = counts(g.format, 1, 3, 4);
       g.cards = { h: [], g: [] }; this.reset(g);
@@ -87,7 +87,8 @@
     move(g, from, a) {
       if (a.hole !== g.hole || a.stroke !== g.balls[from].strokes || (H().mode === 'solo' && from !== g.turn) || g.balls[from].done || a.k !== 'putt' || !exactInt(a.angle, 0, 359) || !exactInt(a.power, 10, 96)) return false;
       const ball = g.balls[from], foe = H().other(from);
-      Object.assign(ball, putt(ball.x, ball.y, a.angle, a.power, this.course(g), g.format === 'challenge'));
+      ball.aim = a.angle; ball.pow = a.power; // sliders remember the last shot — no free pre-aim
+      Object.assign(ball, putt(ball.x, ball.y, a.angle, a.power, this.course(g), g.format !== 'quick'));
       ball.strokes++;
       ball.done = ball.sunk || ball.strokes === 6;
       if (ball.sunk && ball.strokes === 1) H().milestone(g, foe, 'Hole-in-one');
@@ -107,16 +108,18 @@
       mine = mine && !ball.done;
       const totals = Object.fromEntries(players.map(k => [k, g.cards[k].reduce((sum, n) => sum + n, 0)]));
       const [sx, sy, sr] = hole.sand, [wx, wy, ww, wh] = hole.wall;
-      const angle = Math.round((Math.atan2(ball.y - hole.cup[1], hole.cup[0] - ball.x) * 180 / Math.PI + 360) % 360) % 360;
+      // No cup-pointing default: the angle slider opens on the last shot's line (0° to start),
+      // so reading the green — not pressing Putt — is the game.
+      const angle = ball.aim ?? 0;
       return `${scores(g, totals)}<p>Hole ${g.hole + 1}/${g.limit} · ${ball.strokes}/6 strokes this hole</p>
         <div class="table-board golf-board" role="img" aria-label="Mini golf green, balls, cup and hazards">
         <i class="golf-sand" style="--x:${sx}%;--y:${sy}%;--size:${2 * sr}%"></i>
-        ${g.format === 'challenge' ? `<i class="golf-wall" style="--x:${wx}%;--y:${wy}%;--w:${ww}%;--h:${wh}%"></i>` : ''}
+        ${g.format !== 'quick' ? `<i class="golf-wall" style="--x:${wx}%;--y:${wy}%;--w:${ww}%;--h:${wh}%"></i>` : ''}
         ${dot('golf-cup', ...hole.cup)}
         ${players.map(k => g.balls[k].path.map(p => dot('golf-trail dart-' + k, ...p)).join('') + dot('table-dot dart-' + k, g.balls[k].x, g.balls[k].y)).join('')}
         ${mine ? `<i class="golf-aim" style="--x:${ball.x}%;--y:${ball.y}%;--angle:${-angle}deg"></i>` : ''}</div>
         ${mine ? `<div class="golf-controls"><label>Aim <input id="golf-angle" type="range" min="0" max="359" value="${angle}"></label>
-          <label>Power <input id="golf-power" type="range" min="10" max="96" value="45"></label></div>
+          <label>Power <input id="golf-power" type="range" min="10" max="96" value="${ball.pow ?? 45}"></label></div>
           <button class="btn" data-a="mv" data-k="putt">Putt</button>` : ''}`;
     },
     mark: () => '⛳',

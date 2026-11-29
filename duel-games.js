@@ -107,8 +107,22 @@
     { edge: .80, points: 3, color: '#203e58' },
     { edge: .62, points: 5, color: '#39b4d5' },
     { edge: .44, points: 7, color: '#ff615e' },
-    { edge: .25, points: 10, color: '#ffd05c' },
+    { edge: .20, points: 10, color: '#ffd05c' },
   ];
+  // Hand sway: the sight drifts on screen and the drift is part of the shot — readMove runs on
+  // the shooter's phone, so what you see wobbling is exactly what flies. Timing is the skill.
+  const archSway = () => ({ x: Math.sin(Date.now() / 650) * 2.2, y: Math.cos(Date.now() / 900) * 1.6 });
+  (function archSwayLoop() {
+    const ret = document.querySelector('.archery [data-arch-reticle]');
+    if (ret) {
+      const root = ret.closest('.archery');
+      const sx = Number(root.querySelector('[data-arch-x]')?.value) || 0;
+      const sy = Number(root.querySelector('[data-arch-y]')?.value) || 0;
+      const s = archSway();
+      ret.setAttribute('transform', `translate(${sx + s.x} ${sy + s.y})`);
+    }
+    requestAnimationFrame(archSwayLoop);
+  })();
   const arch = {
     name: 'Archery', emoji: '🏹',
     desc: 'Place your sight on the target, allow for wind, and shoot. Your last arrow counts double.',
@@ -125,8 +139,9 @@
     },
     readMove(action, app) {
       if (action.k !== 'shoot') return;
-      action.x = Number(app.querySelector('[data-arch-x]')?.value);
-      action.y = Number(app.querySelector('[data-arch-y]')?.value);
+      const s = archSway();
+      action.x = Number(app.querySelector('[data-arch-x]')?.value) + s.x;
+      action.y = Number(app.querySelector('[data-arch-y]')?.value) + s.y;
     },
     move(g, from, m) {
       if (m.k !== 'shoot' || g.winner || g.arrows[from] >= g.limit || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return false;
@@ -166,7 +181,7 @@
           ${rings}${impact}${reticle}
         </svg></div>
         <p class="arch-result" role="status">${g.event ? esc(g.event) : 'Gold ring · 10 points'}</p>
-        ${mine ? `<p class="hmd-sub">Tap or drag to place the sight. Aim into the wind.</p>
+        ${mine ? `<p class="hmd-sub">Tap or drag to place the sight — your hand drifts, so time the release. Aim into the wind.</p>
           <button class="btn" data-a="mv" data-k="shoot">${finalArrow ? 'Shoot final arrow · ×2' : 'Shoot arrow'}</button>
           <details class="arch-fine"><summary>Fine aim</summary>
             <label>Horizontal <input type="range" min="0" max="100" value="50" data-arch-x></label>

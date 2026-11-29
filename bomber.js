@@ -90,7 +90,7 @@
   const PUK = ['r', 'n', 's', 'd'];           // range, +bomb, speed, dare bomb
   const isPUK = v => PUK.includes(v);
   const FUSE = 150;                            // 2.5 s
-  const PADCX = { L: 2.2, R: 8.8 }, BOMBCX = { L: 4.6, R: 6.4 }, PADY = 10.3, U = 0.8;
+  const PADCX = { L: 2.2, R: 8.8 }, BOMBCX = { L: 4.6, R: 6.4 }, PADY = 10.3, U = 0.95;
 
   function bombGrid(seed) {
     const rand = mulberry(N(seed, 1) ^ 0xb0b5);
@@ -113,7 +113,7 @@
       const { esc, nm } = H();
       const challenge = X.g.format === 'challenge';
       const CAP = (X.g.format === 'quick' ? 60 : 90) * 60; // sim frames
-      const CD = 150;
+      const CD = 90;
       el.innerHTML = `<div class="rthud" id="bbhud"></div><div class="rtbox" id="bbbox"></div><p class="muted small" id="bbmsg"></p>`;
       const hud = el.querySelector('#bbhud'), msgEl = el.querySelector('#bbmsg');
       const { c, ctx, fit } = makeCanvas(el.querySelector('#bbbox'), (BH + BAR) / BW, window.innerHeight - 235);
@@ -193,6 +193,8 @@
 
       // ---- input (canvas-drawn corner d-pads + bomb buttons) ----
       const held = { h: 0, g: 0 }, press = { h: 0, g: 0 }, bombFlash = { h: 0, g: 0 };
+      // read-only test hook: what the input layer believes right now
+      window.__bombDebug = { get held() { return { h: held.h, g: held.g }; }, get pos() { return (St || V) && { h: [(St || V).p.h.x, (St || V).p.h.y], g: [(St || V).p.g.x, (St || V).p.g.y] }; }, get grid() { return (St || V) && Array.from((St || V).grid); } };
       const ptr = new Map();
       const padK = side => (X.solo ? (side === 'L' ? 'h' : 'g') : X.me);
       function zoneAt(fx, fy) {
@@ -200,13 +202,13 @@
         if (y < BH) return null;
         const pads = X.solo ? [['L', PADCX.L], ['R', PADCX.R]] : [['L', PADCX.L]];
         for (const [side, cx] of pads) {
-          if (Math.abs(x - cx) <= 1.15 && Math.abs(y - PADY) <= 1.15) {
+          if (Math.abs(x - cx) <= 1.32 && Math.abs(y - PADY) <= 1.32) {
             const dx = x - cx, dy = y - PADY;
             return { role: 'pad', side, dir: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u') };
           }
         }
         const bombs = X.solo ? [['L', BOMBCX.L], ['R', BOMBCX.R]] : [['L', 8.8]];
-        for (const [side, cx] of bombs) if (Math.hypot(x - cx, y - PADY) <= 0.85) return { role: 'bomb', side };
+        for (const [side, cx] of bombs) if (Math.hypot(x - cx, y - PADY) <= 1.02) return { role: 'bomb', side };
         return null;
       }
       function setDir(k, d) {
@@ -340,13 +342,19 @@
           if (!blocked(k, p.x + dx * sp, p.y)) p.x += dx * sp;
           if (!blocked(k, p.x, p.y + dy * sp)) p.y += dy * sp;
         }
-        if (want) tryBomb(k);
+        if (want && St.cd <= 0) tryBomb(k); // bombs arm after the countdown; walking never waits
         const pi = St.pu.findIndex(u => u.i === ci);
         if (pi >= 0) { const u = St.pu.splice(pi, 1)[0]; applyPu(k, u.k); }
       }
       function hostTick() {
         if (St.over) return;
-        if (St.cd > 0) { St.cd--; if (St.cd % 6 === 0) broadcast(); return; }
+        if (St.cd > 0) {
+          // grace period: pads are live — you can walk to your opening brick, bombs arm after
+          St.cd--;
+          for (const k of KK) stepP(k);
+          if (St.cd % 6 === 0) broadcast();
+          return;
+        }
         St.f++;
         for (const k of KK) stepP(k);
         for (let i = St.bombs.length - 1; i >= 0; i--) { const b = St.bombs[i]; if (--b.fuse <= 0) { St.bombs.splice(i, 1); detonate(b); } }
@@ -489,7 +497,7 @@
           ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, w, barY);
           ctx.fillStyle = '#fff'; ctx.font = 'bold 46px -apple-system'; ctx.textAlign = 'center';
           ctx.fillText(Math.ceil(st.cd / 60), w / 2, barY / 2);
-          ctx.font = '14px -apple-system'; ctx.fillText('Blast bricks · 🔥 crates dare your partner', w / 2, barY / 2 + 26);
+          ctx.font = '14px -apple-system'; ctx.fillText('Walk now — 💣 arms in a moment · blast bricks · 🔥 crates dare your partner', w / 2, barY / 2 + 26);
         }
         // HUD + message (throttled)
         if (!(drawN++ % 6)) {
@@ -767,7 +775,7 @@
       }
       const stop = X.isHost ? clockSim(X, 0, tick, draw) : cosLoop(X, () => {}, draw);
       window.addEventListener('resize', fit);
-      return { onPeer, destroy() { stop(); window.removeEventListener('resize', fit); } };
+      return { onPeer, destroy() { stop(); delete window.__bombDebug; window.removeEventListener("resize", fit); } };
     },
     mark: () => '🚙',
   };
