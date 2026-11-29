@@ -16,7 +16,7 @@
   const playlists = { quick: ['darts','ring','golf'], classic: ['arch','gaunt','e8','bowl','whunt'] };
   const groupOf = (id, G) => G.category || CATEGORY[id] || (id === 'keys' ? 'co-op' : ['quiz','draw','charades'].includes(id) ? 'party' : ['darts','golf','pool','pong','hockey'].includes(id) ? 'skill' : G.rt ? 'arcade' : 'table');
   const neutral = () => !!(S && (S.noStakes || S.g?.quiet));
-  let sound = false, nightXxx = false;
+  let sound = false;
   function theme() {
     let selected;
     try { selected = localStorage.getItem('hm-style'); } catch (_) {}
@@ -656,7 +656,7 @@
         if (S.phase !== 'menu' || from !== S.chooser || (S.night && S.night.on)) return;
         const counts = window.HM_NIGHT.counts[a.val] || window.HM_NIGHT.counts.standard;
         S.night = { on: 1, counts, plan: buildNightPlan(counts), idx: 0, score: { h: 0, g: 0 }, stage: 'map', shuffles: 0,
-          cap: +a.cap === CROWN ? CROWN : Math.max(1, LEVELS.length - 2), sudden: 0, champion: 0, champ: null, recap: [], hats: 0, paid: 0, cur: null };
+          cap: CROWN, sudden: 0, champion: 0, champ: null, recap: [], hats: 0, paid: 0, cur: null };
         S.phase = 'interlude';
         S.notice = '🌙 Game Night: every forfeit is paid in full — and the winner takes the crown.';
         break;
@@ -707,7 +707,8 @@
         break;
       case 'nightHeat': {
         const N = S.night;
-        if (!N?.on || !S.paused || S.phase !== 'play' || !heatReady() || S.lvl >= N.cap) return;
+        // The night sets its own pace: no heat-points economy here, just mutual consent.
+        if (!N?.on || !S.paused || S.phase !== 'play' || S.lvl >= N.cap) return;
         S.paused = false; S.pausedLeft = 0;
         S.stakes = { h: null, g: null, id: token(), night: { to: Math.min(S.lvl + 1, N.cap), back: 'play' } };
         S.phase = 'stakes'; S.notice = '';
@@ -1079,7 +1080,7 @@
       ${night ? '' : S.forfeit && ['forfeit', 'result'].includes(S.phase) ? '<button class="btn ghost" data-a="skip">Skip forfeit</button>' : ''}
       ${S.forfeit?.chosen && !S.forfeit.poseOffer && S.forfeit.pose == null && !S.forfeit.poseWaiting && canSwap(S.forfeit, me)
         ? swapButton(S.forfeit, 'ghost', S.forfeit.swapLimit === 1 ? S.forfeit.for : '') : ''}
-      ${night && S.phase === 'play' && heatReady() && S.lvl < S.night.cap ? `<button class="btn ghost" data-a="nightHeat">Vote for ${esc(LEVELS[Math.min(LEVELS.length - 1, S.lvl + 1)].name)} stakes</button>` : ''}
+      ${night && S.phase === 'play' && S.lvl < S.night.cap ? `<button class="btn ghost" data-a="nightHeat">Vote for ${esc(LEVELS[Math.min(S.night.cap, S.lvl + 1)].name)} stakes</button>` : ''}
       ${S.lvl > 0 || S.forfeit?.lv > S.lvl || S.forfeit?.request || S.rules?.length ? `<button class="btn ghost" data-a="cool">Lower the stakes</button>` : ''}
       ${S.phase === 'play' && !night ? '<button class="btn ghost" data-a="backplay">End match and return to games</button>' : ''}
       <button class="btn ghost" data-a="cuddle">End with a cuddle</button>
@@ -1159,13 +1160,12 @@
       <h2>${mine ? `${esc(nm(S.chooser))}, pick a game` : `${esc(nm(S.chooser))} is picking a game…`}</h2>
       ${mine ? `<section class="night-path night-launch"><div><h3>🌙 Game Night</h3><p>${S.noStakes ? 'A three-act evening of games with a champion crowned at the end.' : 'A three-act evening: every forfeit is paid in full, and one champion is crowned at the end.'}</p></div>
         <div class="seg">
-          <button class="chip hot" data-a="nightStart" data-val="quick" data-cap="${nightXxx ? CROWN : LEVELS.length - 2}">Quick · 4 games</button>
-          <button class="chip hot" data-a="nightStart" data-val="standard" data-cap="${nightXxx ? CROWN : LEVELS.length - 2}">Standard · 6 games</button>
-          <button class="chip hot" data-a="nightStart" data-val="long" data-cap="${nightXxx ? CROWN : LEVELS.length - 2}">Long · 9 games</button>
-          <button class="chip hot" data-a="nightStart" data-val="marathon" data-cap="${nightXxx ? CROWN : LEVELS.length - 2}">Marathon · 20 games</button>
+          <button class="chip hot" data-a="nightStart" data-val="quick">Quick · 4 games</button>
+          <button class="chip hot" data-a="nightStart" data-val="standard">Standard · 6 games</button>
+          <button class="chip hot" data-a="nightStart" data-val="long">Long · 9 games</button>
+          <button class="chip hot" data-a="nightStart" data-val="marathon">Marathon · 20 games</button>
         </div>
-        ${S.noStakes ? '' : `<button class="chip ${nightXxx ? 'sel' : ''}" data-local="nightXxx" aria-pressed="${nightXxx}">${nightXxx ? '🔞' : ''} Allow XXX heat mid-night</button>
-        <p class="fine">${nightXxx ? 'The night can climb past Wild if you both vote for it.' : 'Default tops out at Wild 🔥🌶️.'} Either of you can abandon the night from pause — no crown, no hard feelings.</p>`}
+        ${S.noStakes ? '' : `<p class="fine">The full ladder is in play — the story runs Mild → Hot → Wild, and from pause you can vote it on up to 🔞 XXX. Every rise needs you both; either of you can abandon the night from pause — no crown, no hard feelings.</p>`}
       </section>` : ''}
       ${mine ? `<section class="night-path"><div><h3>Start a night</h3><p>${S.noStakes ? 'Game-only session' : 'Pick a short game lineup or browse freely.'}</p></div>
         ${S.playlist
@@ -1563,7 +1563,6 @@
       case 'who': draft.name = b.dataset.n; draft.sex = b.dataset.s; return render();
       case 'sex': draft.sex = b.dataset.s; return render();
       case 'no': { const v = b.dataset.v; draft.nos = draft.nos.includes(v) ? draft.nos.filter(x => x !== v) : draft.nos.concat(v); return render(); }
-      case 'nightXxx': nightXxx = !nightXxx; return render();
       case 'ready': {
         const el = document.getElementById('nm'); const name = (el.value || '').trim();
         if (!name) { el.focus(); flash('Add your name first'); return; }

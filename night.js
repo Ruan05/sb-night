@@ -4,7 +4,7 @@
   const ACTS = [
     { title: 'The Warm-Up', emoji: '🕯️', story: 'Easy games, easy smiles. Winner picks the forfeit, loser pays it — no skipping tonight. The night is young.' },
     { title: 'The Turn', emoji: '🔥', story: 'The games sharpen and the forfeits warm up. Everything dared tonight gets paid in full.' },
-    { title: 'The Finale', emoji: '🌶️', story: 'Last chances. Every win from here shapes who wears the crown — and who grants the winner’s final wish.' },
+    { title: 'The Finale', emoji: '🌶️', story: 'Last chances. The finale plays at Wild — and from pause, you can both vote it on up to 🔞 XXX. Every win from here shapes who wears the crown.' },
   ];
   const actHead = i => `<div class="night-act"><b>${ACTS[i].emoji} Act ${i + 1} · ${ACTS[i].title}</b><small>${['Mild stakes', 'Hot stakes', 'Wild stakes'][i]}</small></div>`;
 
@@ -26,7 +26,7 @@
       }
       return `<p class="kicker">🌙 Game Night · ${plan.length} games</p>
         <h1>Three acts, one crown</h1>
-        <p class="muted">No skipped forfeits, no mercy shields, no dice — every loss is paid. The scoreboard decides who wears the crown.</p>
+        <p class="muted">No skipped forfeits, no mercy shields, no dice — every loss is paid. The scoreboard decides who wears the crown. The full heat ladder is in play, up to 🔞 XXX by mutual vote.</p>
         <div class="night-map">${rows}</div>
         <div class="seg">
           <button class="btn" data-a="nightGo">Begin Act I ${ACTS[0].emoji}</button>

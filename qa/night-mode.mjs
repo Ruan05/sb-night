@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { webkit, devices } from 'playwright';
 
 const base = process.env.BASE || 'http://127.0.0.1:8812/';
+const CROWN_LVL = 4; // XXX — the top of the heat ladder
 const device = devices['iPhone 13'];
 const errors = [];
 const click = (page, selector) => page.locator(selector).click({ timeout: 15000 });
@@ -82,7 +83,9 @@ try {
   const a = await setup(web);
   assert.equal(await a.locator('[data-a=nightStart]').count(), 4);
   assert.ok(await a.locator('[data-a=nightStart][data-val=marathon]').isVisible());
+  assert.ok(await a.locator('.night-launch:has-text("XXX")').count() >= 1, 'the night entry states the full ladder up to XXX');
   await startNight(a, 'standard');
+  assert.ok(await a.locator('text=up to 🔞 XXX by mutual vote').count() >= 1, 'the night map states the full ladder');
   assert.equal(await read(a, () => __hm.S.night.plan.length), 6);
   assert.equal(await a.locator('.night-act').count(), 3);
   assert.equal(await a.locator('.night-game').count(), 6);
@@ -95,6 +98,14 @@ try {
   let actsVoted = 0;
   for (let i = 0; i < 6; i++) {
     if (i > 0) await goNextGame(a);
+    if (i === 5) {
+      // the finale can be voted on to XXX from pause — the night covers the full ladder
+      await click(a, '.pausebtn');
+      await click(a, '[data-a=nightHeat]');
+      await voteHeat(a, 'up');
+      assert.equal(await read(a, () => __hm.S.lvl), CROWN_LVL, 'the night can be voted up to XXX');
+      assert.equal(await read(a, () => __hm.S.phase), 'play');
+    }
     await winTtt(a, 'h');
     await noExits(a);
     if (i === 2) {
@@ -110,7 +121,7 @@ try {
     } else if (i < 5) assert.equal(phase, 'interlude');
   }
   assert.equal(actsVoted, 2);
-  assert.equal(await read(a, () => __hm.S.lvl), 3);
+  assert.equal(await read(a, () => __hm.S.lvl), CROWN_LVL, 'act votes plus the finale vote carry the night to XXX');
   // champion’s prize
   assert.equal(await read(a, () => __hm.S.forfeit.champion), 1);
   await hand(a);
