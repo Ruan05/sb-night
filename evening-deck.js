@@ -26,28 +26,28 @@
       card('Guide {P}’s hand to a place you want them to touch. Show them the pace you like.', 40),
       card('Unbutton or remove one item slowly while {P} watches. They choose where to look and you control the reveal.', 40, ['strip']),
       card('Ask {P} to pick two spots that make them shiver and one they want you to avoid. Kiss the first two slowly.', 45),
-      card('Let {P} give a simple direction: closer, slower, or stay right there. Use it while you kiss.', 45, ['role']),
+      card('Let {P} give a simple direction: closer, slower, or stay right there. Use it while you kiss.', 45, ['kissing']),
       card('Hold {P}’s foot in your hand and kiss their ankle, arch, or toes. They choose which.', 35, ['feet']),
       next('During pauses in the next game, rest {P}’s toes in your palm and lightly stroke them. Release before either of you moves on.', ['feet']),
       next('During the next turn-based game, pause once between turns and let {P} rest a clean fingertip at your lips for a slow kiss. Resume when you both have your hands free.', ['oral']),
     ], [
-      card('Tell {P} exactly where you want their mouth. They choose whether to do it now, later, or just make you wait for the answer.', 60, ['oral']),
-      card('Choose one item to take off. Have {P} narrate the part they are most looking forward to seeing.', 60, ['strip']),
-      card('Guide {P}’s hand, over clothing or on bare skin, and demonstrate the pressure that makes you want more.', 60),
-      card('Take turns asking for one slow thing with a specific place, pace and duration. Either of you can trade the request for a kiss.', 60),
-      card('Ask {P} whether they want your lips, fingertips or breath first. Work from their answer and let them direct the second choice.', 60),
-      card('Hold {P}’s foot in both hands. Let them direct where you kiss and when you switch to a massage.', 60, ['feet']),
-      next('For the next turn-based game, pause once and ask {P} if they want to rest a clean finger just inside your lips for a moment. They withdraw it before you take your turn.', ['oral']),
-      next('For the next game, agree on one place for your hand on {P} between turns. At each score change ask if they want you to keep it there, move it, or take it away.'),
+      card('Tell {P} exactly where you want their mouth, then guide them there with a hand on the back of their head. They choose how long to stay.', 60, ['oral']),
+      card('Take off one item while {P} watches, then sit in their lap and make them tell you what comes off next.', 60, ['strip']),
+      card('Put {P}’s hand inside your underwear and move it the way you like until the timer ends.', 60),
+      card('Take turns: each asks for one specific thing — place, pace and how long. Do it, then swap. Two turns each.', 120),
+      card('Kiss {P} with your hands under their clothes, working down from their neck to their waistband. Stop there and make them ask for more.', 60, ['kissing']),
+      card('Hold {P}’s foot in both hands, kiss up from the ankle and slowly suck one toe while you hold their eyes.', 60, ['feet', 'oral']),
+      next('For the next turn-based game, keep one hand high on {P}’s inner thigh between turns. They can move it higher — or away.'),
+      next('At each pause in the next game, kiss {P}’s neck for five seconds and whisper one thing you want later.', ['kissing']),
     ], [
-      card('Ask {P} to choose a pace, then use your mouth on them for the timer. Check whether they want more pressure, less, or a change of spot.', 75, ['oral']),
-      card('Touch yourself while {P} watches. Tell them which detail you want them to notice, then let them ask you to slow down or speed up.', 75, ['self']),
-      card('Ask {P} to show you their favorite movement with your hand. Repeat it slowly and let them guide your rhythm.', 75),
-      card('Choose one piece to remove. Invite {P} to choose a place for a naked kiss that makes you want to replay the round.', 60, ['strip']),
-      card('Ask {P} to guide your hand to the spot that feels best. Switch roles halfway and show them what you like.', 90),
-      card('If you both want to, hold {P}’s foot and take a slow kiss from their ankle to their toes. Let them pick where you linger.', 60, ['feet']),
-      next('For the next turn-based game, agree on an intimate place where you can hold {P}’s hand between turns. Let them change the spot or pause each time.', [], 2),
-      next('Once during a pause in the next game, offer {P} your hand or mouth for a kiss. If you pick mouth, they can briefly rest a fingertip at or just inside your lips while you are both still. Release before play resumes.', ['oral']),
+      card('Ask {P} how they like it, then use your mouth on them exactly that way. Check in once: more, less, or somewhere else.', 90, ['oral']),
+      card('Touch yourself while {P} watches from close enough to kiss you. Tell them what you are thinking about; they can ask you to slow down.', 75, ['self']),
+      card('Put {P}’s hand where you want it and move it the way you touch yourself. When they have it right, let go and let them take over.', 75),
+      card('Undress completely, then point to the spot where you want {P}’s mouth first. They stay there until you point to the next one.', 90, ['strip', 'kissing']),
+      card('{P} lies back while you climb on and move exactly how you like for 60 seconds. Their hands stay on your hips and nowhere else.', 60, ['penetration']),
+      card('Kiss slowly from {P}’s ankle up the inside of their leg and finish with your mouth between their thighs until they pull you up.', 60, ['feet', 'oral']),
+      next('For the next turn-based game, keep your hand between {P}’s legs between turns. They choose: still, slow, or off.', [], 2),
+      next('Once during a pause in the next game, go down on {P} for 15 seconds, then straight back to your seat.', ['oral']),
     ],
   ];
 
@@ -73,6 +73,54 @@
     card('Decide whether you want hands, lips, or words next. Give the other person a precise place and pace. You can swap your answer anytime.', 75),
   ];
   window.EVENING = { dares, truth, choices, wilds };
+  if (window.CARDKIT) { dares.forEach((L, lv) => CARDKIT.finish(L, { lv, prefix: 'ev-dare' + lv })); CARDKIT.finish(wilds, { kind: 'wild', prefix: 'ev-wild' }); }
+
+  // v6 partner requests & intermissions. {M} asks, {P} is asked. One clear stopping point each.
+  // voucher: true = saved for later; the holder cashes it in once tonight.
+  const q = (t, tags, sec, alt, o) => ({ t, tags: tags || [], sec: sec || 0, kind: 'request', alt, ...(o || {}) });
+  window.HM_REQUESTS = [
+    [ // Mild
+      q('Ask {P} for a ten-second kiss. Count it out loud against their lips and stop at ten.', ['kissing'], 10, 'A ten-second hug, counted out loud.'),
+      q('Ask {P} to hold you from behind for one whole song. Let go when the song ends.', [], 180),
+      q('Ask for a hand massage: {P} works each finger, then your palm. Stop after both hands.', [], 90),
+      q('Ask {P} to say one thing they want to do with you this week. You only listen — no replies until they finish.', [], 30),
+      q('Voucher: one 20-second kiss you can claim once, any time tonight. Show this card to cash it in.', ['kissing'], 20, 'Voucher for one 20-second hug.', { voucher: true }),
+    ],
+    [ // Flirty
+      q('Ask {P} to undress you to the waist, one button or item at a time, kissing each bit of new skin. Stop at the waist.', ['strip', 'kissing'], 60, 'They unbutton only your cuffs and kiss your wrists.'),
+      q('Ask {P} for three kisses: soft, deep, then teasing — ten seconds each. Stop after the third.', ['kissing'], 30, 'Three hugs: gentle, tight, swaying.'),
+      q('Swap who leads: for 60 seconds {P} decides exactly where your hands go. Then you lead again.', [], 60),
+      q('Ask for a scalp and neck massage, fingertips only, for 90 seconds.', [], 90),
+      q('Ask {P} to whisper the last time they pictured you naked. Kiss them to end it.', ['kissing'], 30, 'Ask them to whisper their favourite memory of you.'),
+      q('Ask {P} to lead a slow dance while you keep your eyes closed. One song.', [], 180),
+    ],
+    [ // Hot
+      q('Slow undress: {P} removes one item of yours every 15 seconds while you stand still. Stop at your underwear.', ['strip'], 60, 'They take off your shoes and socks only.'),
+      q('Ask for an oil back massage that ends with 30 seconds on your ass and thighs.', [], 120, 'An oil back massage that stays on your back.'),
+      q('Ask {P} to kiss down your stomach and stop at the waistband — ten seconds of breath only, then back up.', ['kissing'], 45, 'They kiss your stomach over your shirt.'),
+      q('Make three requests, one at a time — {P} answers yes, no, or “instead…”.', [], 90),
+      q('Ask {P} for three soft bites on your neck and shoulder. They choose the spots.', [], 30, 'Three soft kisses instead of bites.'),
+    ],
+    [ // Wild
+      q('Ask {P} to undress completely and stand still while you look for 20 seconds. Then they choose: dress again or stay that way.', ['strip'], 20, 'They take their top off and stand still for 20 seconds.'),
+      q('Ask for 60 seconds of {P}’s hand exactly where you place it, at exactly the pace you show them.', [], 60, 'Their hand where you place it, over your clothes.'),
+      q('Ask {P} to lie back and let you kiss anywhere for 60 seconds. They may steer you away from any spot.', ['kissing'], 60, 'Kiss anywhere above the collar.'),
+      q('Ask {P} to describe what they would do with five minutes alone with you. Pick one part to do right now.', [], 60),
+      q('Ask {P} to massage your feet and kiss your ankles for 60 seconds.', ['feet', 'kissing'], 60, 'A calf massage instead.'),
+      q('Hand over the lead: {P} directs the next 90 seconds — anything you both like. Then it comes back to you.', [], 90),
+    ],
+    [ // XXX
+      q('Ask for exactly what you want from {P}’s mouth: where, how fast and how long, two minutes at most. They may counter-offer.', ['oral'], 120, 'Ask for two minutes of kisses wherever you choose above the waist.', { both: true }),
+      q('Ask {P} to watch you touch yourself for 60 seconds, close enough to touch you but not allowed to.', ['self'], 60, 'Ask them to watch you undress instead.'),
+      q('Ask {P} for 90 seconds of sex in one named position. They may propose a different position.', ['penetration'], 90, 'Ninety seconds of kissing in that position, clothed.', { both: true }),
+      q('Voucher: one finish, your way. You choose when tonight; {P} chooses yes or another time.', [], 0, 'Voucher for a ten-minute massage, your way.', { voucher: true, both: true }),
+      q('Ask {P} to bring you to the edge with their hand, stop, and hold you for 30 seconds before going on.', [], 120, 'Ask them to hold you for 30 seconds, no hands roaming.', { both: true }),
+      q('Ask {P} to talk dirty in your ear for 60 seconds while you touch yourself.', ['self'], 60, 'Ask them to whisper what they love about you.'),
+      q('Voucher: two minutes of {P}’s mouth wherever you choose, at a time you both want tonight.', ['oral'], 120, 'Voucher for two minutes of kisses above the waist.', { voucher: true, both: true }),
+      q('Ask {P} to shower with you: five minutes, soap and hands only.', ['strip'], 300, 'Ask them to wash your hair at the sink.', { both: true }),
+    ],
+  ];
+  if (window.CARDKIT) HM_REQUESTS.forEach((L, lv) => CARDKIT.finish(L, { lv, kind: 'request', prefix: 'hm-req' + lv }));
   for (const [key, label] of [['feet','Foot or toe play'], ['photo','Photo prompts'], ['video','Video prompts']]) {
     if (!TAGS.some(t => t[0] === key)) TAGS.push([key,label]);
   }

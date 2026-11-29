@@ -37,18 +37,18 @@ try{
  await click(p,'[data-local=solo]');
  await L(p,'[data-local=holder]').waitFor(); await hand(p);await ready(p,'Player A',{quiet:true});
  await hand(p);await ready(p,'Player B');
- assert.equal(await get(p,()=>Object.keys(__hm.GAMES).length),35);
+ assert.equal(await get(p,()=>Object.keys(__hm.GAMES).length),45);
  assert.equal(await get(p,()=>__hm.S.noStakes),true);
  await click(p,'[data-local=category][data-v=skill]');
- assert.ok(await L(p,'.gcard').count()<35);
+ assert.ok(await L(p,'.gcard').count()<45);
  await click(p,'[data-local=category][data-v=all]');
  if(process.env.SHOTS) await p.screenshot({path:process.env.SHOTS+'/arcade-library.png'});
  await click(p,'[data-a=playlist][data-val=quick]');
  assert.match(await L(p,'[data-k=next]').innerText(),/Darts/);
  await click(p,'[data-a=playlist][data-val=clear]');
- check('Fast landing, 35 unique games, category filters, and Quick lineup');
+ check('Fast landing, 45 unique games, category filters, and Quick lineup');
 
- for(const [id,button] of [['golf','putt'],['darts','throw'],['archery','launch'],['basket','launch'],['bowling','bowl']]){
+ for(const [id,button] of [['golf','putt'],['darts','throw'],['basket','launch'],['bowling','bowl']]){
    await choose(p,id);
    for(let n=0;n<46;n++){
      if(await get(p,()=>!!__hm.S.g.winner))break;
@@ -65,33 +65,17 @@ try{
  await p.mouse.move(r.x+r.width*.5,r.y+r.height*.55,{steps:5});await p.mouse.up();
  assert.equal(await get(p,()=>__hm.S.g.shots.length),1);
  await menu(p);check('Darts flick resolves as one scored shot');
- await choose(p,'cards');
- await hand(p);
- for(let n=0;n<300;n++){
-   if(await get(p,()=>!!__hm.S.g.winner))break;
-   await hand(p);
-   const legal=L(p,'[data-a=mv][data-k=card]').first();
-   if(await legal.isVisible()) await legal.click();
-   else await L(p,'[data-k=take],[data-k=pass]').click();
+ // v6: Switch Eight, Afterword, Orchard and the micro tank were retired into Crazy Eights, Word Hunt,
+ // Fruit Frenzy and Tank Push. Their old ids still start the default through the alias table.
+ for(const [old,now] of [['cards','e8'],['words','whunt'],['slice','fruit'],['archery','arch']]){
+   assert.equal(await p.evaluate(o=>__hm.GAMES[o]?1:0,old),0);
+   await action(p,{a:'start',id:old,val:'quick',as:await get(p,()=>__hm.S.chooser)});
+   assert.equal(await get(p,()=>__hm.S.gameId),now);
+   await hand(p); await menu(p);
  }
- assert.ok(await get(p,()=>!!__hm.S.g.winner));
- await menu(p);check('Switch Eight completes using real handoff and card actions');
+ check('Retired ids resolve to their family defaults');
 
- await choose(p,'words');await hand(p);
- await p.waitForFunction(()=>__hm.S.g.started>0);
- const sample=await p.evaluate(()=>{
-   const board=[...document.querySelectorAll('.word-tile')].map(x=>x.textContent), bank=HM_WORDS[__hm.S.g.board];
-   function find(path){const w=path.map(i=>board[i]).join('');if(path.length===3)return bank.has(w)?path:null;
-     for(let i=0;i<16;i++)if(!path.includes(i)&&(!path.length || (Math.abs(i%4-path.at(-1)%4)<=1 && Math.abs((i>>2)-(path.at(-1)>>2))<=1))){const result=find([...path,i]);if(result)return result;}return null;
-   }return find([]);
- });
- for(const i of sample)await click(p,`[data-tile="${i}"]`);
- await click(p,'[data-word-submit]');
- assert.ok(await get(p,()=>__hm.S.g.score.h + __hm.S.g.score.g > 0));
- await click(p,'[data-k=bank]');await hand(p);await p.waitForFunction(()=>__hm.S.g.started>0);await click(p,'[data-k=bank]');
- await menu(p);check('Afterword scores a connected word and banks both players');
-
- for(const id of ['slice','tank','relay']){
+ for(const id of ['relay']){
    await choose(p,id);
    await L(p,'.arena-canvas').waitFor();
    await p.waitForTimeout(2000);
@@ -149,9 +133,9 @@ try{
  check('Concurrent two-phone putts resolve once on the identical course');
 
  await click(a,'[data-a=pause]');await click(a,'[data-a=backplay]');
- await choose(chooser,'cards');
- await b.waitForFunction(()=>__hm.S.gameId==='cards');
- assert.deepEqual(await get(b,()=>[typeof __hm.S.g.hands.h,Array.isArray(__hm.S.g.hands.g),typeof __hm.S.g.deck]),['number',true,'undefined']);
- check('Switch Eight sends no host cards or undealt deck to guest');
+ await choose(chooser,'e8');
+ await b.waitForFunction(()=>__hm.S.gameId==='e8');
+ assert.deepEqual(await get(b,()=>[__hm.S.g.hands.h.every(x=>x===null),__hm.S.g.hands.g.every(x=>typeof x==='string'),__hm.S.g.draw.every(x=>x===null),'salt' in __hm.S.g]),[true,true,true,false]);
+ check('Crazy Eights sends no host cards, undealt deck or deal salt to guest');
 }finally{await cr.close();}
 assert.deepEqual(errors,[]);

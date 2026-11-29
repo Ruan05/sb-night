@@ -371,7 +371,7 @@
     if (!g.draw.length) {
       if (g.disc.length <= 1) return null;
       const top = g.disc.pop();
-      const r = mulberry((seedOf(g) ^ Math.imul(g.resh + 1, 0x5bd1e8)) | 0);
+      const r = mulberry((seedOf(g) ^ (g.salt | 0) ^ Math.imul(g.resh + 1, 0x5bd1e8)) | 0);
       const pile = g.disc;
       for (let i = pile.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [pile[i], pile[j]] = [pile[j], pile[i]]; }
       g.draw = pile; // shuffled discards become the new draw pile
@@ -390,7 +390,8 @@
     desc: 'Match suit or rank. 2s and Queens make them draw, 8s go wild. First empty hand wins.',
     secretTurn: g => g.pend8 || g.turn,
     init(g) {
-      const r = mulberry(seedOf(g) ^ 0xdec1a);
+      g.salt = H().rnd(0x7fffffff); // host-only salt: the guest cannot rebuild the deal from the public game id
+      const r = mulberry(seedOf(g) ^ g.salt ^ 0xdec1a);
       const ranks = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
       const deck = [];
       for (const s of ['h', 'd', 'c', 's']) for (const rk of ranks) deck.push(rk + s);
@@ -484,6 +485,7 @@
       const foe = H().other(k);
       if (Array.isArray(g.hands && g.hands[foe])) g.hands[foe] = g.hands[foe].map(() => null);
       if (Array.isArray(g.draw)) g.draw = g.draw.map(() => null);
+      delete g.salt;
     },
     render(g, mine) {
       const { esc, nm, me } = H();

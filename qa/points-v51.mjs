@@ -22,6 +22,8 @@ async function win(p){
  await p.evaluate(()=>{
   const S=__hm.S;
   __hm.doAct({a:'start',id:'ttt',as:S.chooser});
+  // v6: carried rules are re-confirmed by both players before the next match starts.
+  if(S.phase==='rules'){__hm.doAct({a:'ruleOk',val:'keep',as:'h'});__hm.doAct({a:'ruleOk',val:'keep',as:'g'});}
   const seq=S.g.turn==='h'?[0,3,1,4,2]:[0,3,1,4,8,5];
   for(const i of seq)__hm.doAct({a:'mv',i,as:S.g.turn});
   __hm.doAct({a:'go'});
@@ -35,10 +37,10 @@ async function reward(p, selector){
 }
 const hPts=p=>p.evaluate(()=>__hm.S.players.h.points);
 try {
- const p=await make();await setup(p,base,['photo','feet']);
+ const p=await make();await setup(p,base,['feet']); // v6: photo/video are never setup exclusions
  assert.equal(await p.evaluate(()=>__hm.S.cap),4);
  await win(p);
- assert.equal(await loc(p,'[data-a=maxdare][data-val=photo]').count(),0);
+ assert.equal(await loc(p,'[data-a=maxdare][data-val=photo]').count(),2);
  assert.equal(await loc(p,'[data-a=maxdare][data-val=video]').count(),2);
  await click(p,'[data-a=maxdare][data-val=video]:not([data-i])');await hand(p);
  assert.equal(await p.evaluate(()=>__hm.S.forfeit.chosen),null);
@@ -59,6 +61,7 @@ try {
  await click(p,'[data-a=specialVote][data-val=yes]');
  assert.equal(await p.evaluate(()=>Boolean(__hm.S.forfeit.chosen.r)),true);
  assert.equal(await p.evaluate(()=>__hm.S.rules.length),0);
+ while(await loc(p,'[data-a=confirm]').count()) await click(p,'[data-a=confirm]'); // two-person cards need both yeses
  await click(p,'[data-a=done]');assert.equal(await p.evaluate(()=>__hm.S.rules.length),1);
  await win(p);await click(p,'[data-a=skip]');
  await reward(p,'[data-a=pointsPrize][data-val=wild][data-as=h]');
@@ -74,7 +77,7 @@ try {
  await loc(p,'#match-format').selectOption('quick');
  await click(p,'.gcard[data-id=lane]');
  await loc(p,'#rhud').waitFor();
- assert.match(await loc(p,'#rhud').innerText(),/Race points/);
+ await p.waitForFunction(()=>/Race points/.test((document.querySelector('#rhud')||{}).innerText||''),null,{timeout:10000});
  await p.clock.runFor(35000);
  const race=await p.evaluate(()=>({points:__hm.S.g.racePoints,winner:__hm.S.g.winner}));
  assert.ok(race.points && Number.isInteger(race.points.h) && Number.isInteger(race.points.g));

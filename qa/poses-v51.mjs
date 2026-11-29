@@ -46,10 +46,10 @@ try {
   console.log('PASS solo pose offer handoff, mutual approval, image load, redraw and return to dare');
   await p.close();
 
-  const exclude = await make(); await solo(exclude,'photo');
+  const exclude = await make(); await solo(exclude,'strip'); // v6: no photo chip; nudity exclusion still removes the pose offer
   assert.equal(await sel(exclude,'[data-a=poseOpen]').count(),0);
   await exclude.close();
-  console.log('PASS pose offers obey either player’s photo exclusion');
+  console.log('PASS pose offers obey either player’s undressing exclusion');
 
   const a=await make(), b=await make();
   await go(a); await sel(a,'[data-local=host]').evaluate(el=>el.click());

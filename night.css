@@ -82,3 +82,21 @@ body.print-edition {background:#201c2b;}
 .race-points span { display:grid; gap:2px; align-content:center; }
 .race-points span b,.race-result b { font-variant-numeric:tabular-nums; font-size:1.1em; color:#fff2df; }
 .prize-bank summary {cursor:pointer; line-height:1.35; padding:4px 0; font-weight:750;}
+
+/* v6: what a card shows before Start, the softer alternative, two-player consent and carried rules. */
+.card-meta { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin:2px 0 6px; padding:0; font-size:.78rem; }
+.card-meta span { padding:3px 9px; border:1px solid var(--line); border-radius:999px; color:var(--mut); }
+.card-meta span:first-child { color:var(--gold); border-color:#ffd07966; }
+.card.soft { border-style:dashed; }
+.soft-toggle { min-height:44px; }
+.consent { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; width:100%; }
+.consent .fine { width:100%; margin:0; }
+.consent .btn, .consent .chip { flex:1 1 140px; min-height:44px; }
+.forfeit-actions { display:flex; flex-direction:column; gap:8px; width:100%; }
+.forfeit-actions .btn[disabled] { opacity:.45; }
+.rule-list { list-style:none; padding:0; margin:6px 0 10px; width:100%; display:grid; gap:8px; text-align:left; }
+.rule-list li { display:grid; grid-template-columns:1fr auto; gap:4px 10px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:14px; background:#ffffff08; }
+.rule-list small { grid-column:1; color:var(--mut); }
+.rule-list .chip { grid-row:1 / span 2; grid-column:2; min-height:44px; }
+.gcard em.variant { color:var(--gold); }
+@media (prefers-reduced-motion: reduce) { .card.soft { transition:none; } }

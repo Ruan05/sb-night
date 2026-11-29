@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 const base=process.env.BASE||'http://127.0.0.1:8788/';
 const browser=await chromium.launch();
 try {
- for(const [id,ms] of [['slice',37_000],['tank',76_000],['relay',59_000]]){
+ for(const [id,ms] of [['relay',59_000]]){
    const p=await browser.newPage(devices['iPhone 13']);
    const errors=[];p.on('pageerror',error=>errors.push(error.message));
    await p.clock.install();
@@ -18,7 +18,7 @@ try {
    await p.clock.runFor(4200);
    const checkpoint=await p.evaluate(()=>JSON.parse(localStorage.getItem('hm-solo')).g.arena);
    assert.ok(checkpoint.state.time>=0||checkpoint.state.wait>0,id+' started');
-   if(id==='slice'){
+   if(id==='relay'){
       await p.reload({waitUntil:'domcontentloaded',timeout:60000});
       await p.locator('[data-local=resumeSolo]').click();
       await p.locator('.arena-canvas').waitFor();

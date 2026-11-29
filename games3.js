@@ -11,19 +11,25 @@
   // ---------------- shared race engine ----------------
   function race(el, X, o) {
     const { esc, nm, other, trig, moment } = H();
-    el.innerHTML = `<div class="rthud" id="rhud"></div><div class="rtbox" id="rbox"></div><p class="muted small">${esc(X.solo ? o.soloHelp : o.help)}</p>`;
+    el.innerHTML = `<div class="rthud race-points" id="rhud"></div><div class="rtbox" id="rbox"></div><p class="muted small">${esc(X.solo ? o.soloHelp : o.help)}</p>`;
     const hud = el.querySelector('#rhud'), box = el.querySelector('#rbox');
     const c = document.createElement('canvas'); c.className = 'rtc'; c.style.touchAction = 'none'; box.appendChild(c);
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
-    const aspect = X.solo ? o.soloAspect : o.aspect;
-    let W = Math.min(el.clientWidth || 340, 480), Hh = W * aspect; const lim = Math.max(180, window.innerHeight - 230); if (Hh > lim) { Hh = lim; W = Hh / aspect; }
-    c.style.width = W + 'px'; c.style.height = Hh + 'px'; c.width = W * dpr; c.height = Hh * dpr;
-    const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const aspect = X.solo ? o.soloAspect : o.aspect, ctx = c.getContext('2d');
+    let W, Hh, vps;
+    function fit() {
+      W = Math.min(el.clientWidth || 340, 480); Hh = W * aspect;
+      const lim = Math.max(180, window.innerHeight - 230); if (Hh > lim) { Hh = lim; W = Hh / aspect; }
+      const dpr = Math.min(2,window.devicePixelRatio || 1);
+      c.style.width = W + 'px'; c.style.height = Hh + 'px'; c.width = Math.round(W * dpr); c.height = Math.round(Hh * dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      vps = X.solo ? { g: { x:0,y:0,w:W,h:Hh/2 }, h: { x:0,y:Hh/2,w:W,h:Hh/2 } } : { [X.me]: { x:0,y:0,w:W,h:Hh } };
+    }
+    fit(); window.addEventListener('resize', fit);
     const world = o.world(mulberry(X.g.seed));
     const P = { h: o.player(), g: o.player() };
     const mine = X.solo ? ['h', 'g'] : [X.me];
-    const vps = X.solo ? { g: { x: 0, y: 0, w: W, h: Hh / 2 }, h: { x: 0, y: Hh / 2, w: W, h: Hh / 2 } } : { [X.me]: { x: 0, y: 0, w: W, h: Hh } };
-    let hudText = '';
+    let hudText = '', published = { h: 0, g: 0 }, nextPublish = 3000, guestDone = false;
+    const tally = () => ({ h: Math.floor(Math.max(0, P.h.score) / o.scoreStep), g: Math.floor(Math.max(0, P.g.score) / o.scoreStep) });
     let frame = 0, cd = 180, over = false, startAt = 0, pz = 0, sentDone = false;
     const now = () => Date.now(), elapsed = () => (startAt ? (pz || now()) - startAt : 0);
     // pausing shifts the wall-clock start so paused time doesn't count
@@ -31,7 +37,7 @@
     const align = e => { cd = 0; const s = now() - e; if (!startAt || Math.abs(s - startAt) > 300) { startAt = s; frame = Math.max(frame, Math.round(e / 16.67)); } };
     function checkEnd() {
       if (over || !startAt || elapsed() < o.dur * 1000) return;
-      if (X.isHost || X.solo) end();
+      if (X.isHost || X.solo) { if (X.solo || guestDone || elapsed() >= o.dur * 1000 + 450) end(); }
       else if (!sentDone) { sentDone = true; X.send({ t: 'rp', k: X.me, s: o.pack(P[X.me]) }); X.send({ t: 'rdone' }); }
     }
     const api = {
@@ -58,24 +64,28 @@
     function end() {
       if (over || !(X.isHost || X.solo)) return;
       over = true;
-      const a = P.h.score, b = P.g.score;
-      const w = Math.abs(a - b) < 1 ? 'draw' : a > b ? 'h' : 'g';
-      X.send({ t: 'rend' });
-      X.event(`🏁 ${nm('h')} ${Math.round(a)} vs ${nm('g')} ${Math.round(b)}`);
-      setTimeout(() => X.end(w), 600);
+      published = tally();
+      const { h, g } = published;
+      const w = h === g ? 'draw' : h > g ? 'h' : 'g';
+      X.send({ t: 'rend', points: published });
+      X.event(`🏁 ${nm('h')} ${h} vs ${nm('g')} ${g} race pts`);
+      setTimeout(() => X.end(w, published), 600);
     }
     function onPeer(d) {
       if (d.t === 'rp' && (d.k === 'h' || d.k === 'g') && d.k !== X.me && d.s) Object.assign(P[d.k], o.unpack(d.s));
       if (d.t === 'rp' && !X.isHost && Number.isFinite(+d.e) && d.e !== null) align(+d.e); // late/reloaded guest catches up
       if (d.t === 'rcd' && !X.isHost) { cd = Math.max(0, +d.cd | 0); if (cd === 0) align(+d.e || 0); }
-      if (d.t === 'rdone' && X.isHost && startAt && elapsed() > (o.dur - 3) * 1000) end();
-      if (d.t === 'rend') over = true;
+      if (d.t === 'rdone' && X.isHost && startAt && elapsed() >= o.dur * 1000 - 450) { guestDone = true; checkEnd(); }
+      if (d.t === 'rend' && !X.isHost) {
+        published = { h: Math.max(0, +d.points?.h | 0), g: Math.max(0, +d.points?.g | 0) };
+        over = true;
+      }
     }
     function update() {
       tickPause(); if (over || X.paused()) return;
       if (cd > 0) { cd--; if (cd <= 0 && !startAt) startAt = now(); if (X.isHost && !X.solo && cd % 30 === 0) X.send({ t: 'rcd', cd, at: startAt, e: elapsed() }); return; }
       if (!startAt) startAt = now();
-      checkEnd(); if (over || sentDone) return;
+      checkEnd(); if (over || sentDone || elapsed() >= o.dur * 1000) return;
       frame++;
       for (const k of mine) { const p = P[k]; if (p.inv > 0) p.inv--; o.step(p, k, world, frame, api); }
       if (!X.solo && frame % 4 === 0) X.send(X.isHost ? { t: 'rp', k: X.me, s: o.pack(P[X.me]), e: elapsed() } : { t: 'rp', k: X.me, s: o.pack(P[X.me]) });
@@ -91,15 +101,17 @@
       }
       if (X.solo) { ctx.fillStyle = '#000'; ctx.fillRect(0, Hh / 2 - 1, W, 2); }
       if (cd > 0) { ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(0, 0, W, Hh); ctx.fillStyle = '#fff'; ctx.font = 'bold 48px -apple-system'; ctx.textAlign = 'center'; ctx.fillText(Math.ceil(cd / 60), W / 2, Hh / 2 + 16); }
-      const tl = Math.max(0, Math.ceil(o.dur - elapsed() / 1000));
-      const nextHud = `<span class="on">🔴 ${esc(nm('h'))} ${Math.round(P.h.score)}${P.h.crashes ? ' 💥' + P.h.crashes : ''}</span><span>⏱ ${tl}s</span><span class="on">${Math.round(P.g.score)}${P.g.crashes ? ' 💥' + P.g.crashes : ''} ${esc(nm('g'))} 🟡</span>`;
+      const elapsedMs = elapsed();
+      if (!over && elapsedMs >= nextPublish) { published = tally(); nextPublish = elapsedMs + 3000; }
+      const tl = Math.max(0, Math.ceil(o.dur - elapsedMs / 1000));
+      const nextHud = `<span class="on">🔴 ${esc(nm('h'))}<b>${published.h} pts</b></span><span>Race points<b>${tl}s</b></span><span class="on">${esc(nm('g'))} 🟡<b>${published.g} pts</b></span>`;
       if (nextHud !== hudText) { hud.innerHTML = nextHud; hudText = nextHud; }
     }
     let id = 0, last = performance.now(), acc = 0, alive = true;
     const loopf = now => { if (!alive) return; acc += Math.min(100, now - last); last = now; let n = 0; while (acc >= 16.67 && n < 5) { update(); acc -= 16.67; n++; } draw(); id = requestAnimationFrame(loopf); };
     id = requestAnimationFrame(loopf);
     const iv = setInterval(() => { tickPause(); checkEnd(); }, 1000); // deadline check even when rAF is throttled
-    return { onPeer, destroy() { alive = false; cancelAnimationFrame(id); clearInterval(iv); } };
+    return { onPeer, destroy() { alive = false; cancelAnimationFrame(id); clearInterval(iv); window.removeEventListener('resize',fit); } };
   }
   const num = (v, d) => (v !== null && v !== '' && Number.isFinite(+v) ? +v : d);
 
@@ -135,8 +147,8 @@
       const challenge = X.g.format === 'challenge', courseEnd = challenge ? 4700 : 3400;
       const SKYC = {}, SKLN = {}; // cached day-sky gradient + skyline shapes (perf: no per-frame gradient storms)
       return race(el, X, {
-        dur: raceDuration(X.g.format), aspect: 1.35, soloAspect: 1.5, crashCost: 60,
-        help: 'Swipe ←/→ lanes, tap/↑ jump, ↓ slide. ⚠️ express trains come at you — hop lanes early. Ramps lead onto train roofs. 👟 high jumps · 🛸 saves one crash · 🎁 mystery box · 🔥 dares your partner.',
+        dur: raceDuration(X.g.format), aspect: 1.35, soloAspect: 1.5, crashCost: 60, scoreStep: 50,
+        help: 'Swipe ←/→ lanes, tap/↑ jump, ↓ slide. ⚠️ express trains come at you — hop lanes early. Ramps lead onto train roofs. 👟 high jumps · 🛸 saves one crash · 🎁 mystery box · race points update every three seconds.',
         soloHelp: 'Top half: 🟡 · bottom half: 🔴. In your half: swipe ←/→ lanes, tap/↑ jump, ↓ slide.',
         world(rand) {
           const obs = [], hearts = [], pw = [], sky = [], mtr = [];
@@ -579,7 +591,7 @@
         x2.fillStyle = '#fff'; x2.beginPath(); x2.moveTo(x, y - s * 0.35); x2.quadraticCurveTo(x + s * 0.32, y + s * 0.05, x, y + s * 0.38); x2.quadraticCurveTo(x - s * 0.32, y + s * 0.05, x, y - s * 0.35); x2.fill();
       };
       return race(el, X, {
-        dur: raceDuration(X.g.format), aspect: 0.95, soloAspect: 1.5, crashCost: 25,
+        dur: raceDuration(X.g.format), aspect: 0.95, soloAspect: 1.5, crashCost: 25, scoreStep: 45,
         help: 'Hold right = GAS, left = BRAKE, middle = NITRO (2 per race). ⛽ burns all race — grab cans or you reset to the last checkpoint. In the air, gas/brake tilt the car: land a full flip for +50. Ice is slippery. Don’t land on your roof!',
         soloHelp: 'Each half has its own pedals: left = BRAKE, middle = NITRO, right = GAS. 🟡 top, 🔴 bottom.',
         world(rand) {

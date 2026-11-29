@@ -48,3 +48,18 @@
 .pose-screen > h2 { margin-block: .5rem .25rem; }
 .pose-screen > .fine { margin-block: .65rem; }
 .pose-screen > .btn { margin-block: .5rem .25rem; }
+
+/* v6: richer pose cards (steps, energy, softer and hotter versions) and a text fallback */
+.pose-fallback { display: none; padding: 1rem; color: #f7d5c5; font-size: .9rem; line-height: 1.4; }
+.pose-missing img { display: none; }
+.pose-missing .pose-fallback { display: block; }
+.pose-card figcaption .pose-meta { margin-top: .2rem; font-size: .78rem; letter-spacing: .02em; color: #e9b9a8; }
+.pose-energy { font-style: normal; font-weight: 600; text-transform: capitalize; }
+.pose-slow { color: #9fd7c0; }
+.pose-medium { color: #ffc98a; }
+.pose-intense { color: #ff8fa8; }
+.pose-steps { margin: .45rem 0 .2rem; padding-left: 1.2rem; font-size: .88rem; line-height: 1.4; }
+.pose-steps li + li { margin-top: .15rem; }
+.pose-card figcaption .pose-alt, .pose-card figcaption .pose-hot { font-size: .82rem; }
+.pose-alt b, .pose-hot b { color: #ffe4d2; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .pose-art img { transition: none; } }

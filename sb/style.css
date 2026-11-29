@@ -92,3 +92,32 @@ body.covered #cover{display:grid}
 .card.wildcard{border:2px solid var(--acc);box-shadow:0 0 32px -8px var(--acc2);animation:pop .6s cubic-bezier(.2,1.4,.4,1)}
 .btn.dbl{border-color:var(--acc)}
 .dblhint{margin:-6px 0 0}
+
+/* Ember editorial */
+body { background:radial-gradient(ellipse at 52% 12%,#52302d,#2b1726 48%,#1b1220); }
+.landing { max-width:510px; }
+.landing h1,.stagecard h1 { font-family:Iowan Old Style,Baskerville,Georgia,serif; font-size:clamp(3.4rem,12vw,6rem);letter-spacing:-.07em;line-height:.94; }
+.ember-cover {position:relative; width:min(290px,85vw);height:168px;margin:0 auto 14px;}
+.ember-cover div {position:absolute;height:128px;width:98px;top:16px;left:calc(50% - 49px);border:1px solid #d8a37f;border-radius:51% 51% 13px 13px;background:linear-gradient(150deg,#825449,#362238 65%);box-shadow:0 15px 22px #160b1c99;}
+.ember-cover div:first-child {transform:translateX(-55px) rotate(-19deg);background:repeating-linear-gradient(45deg,#5d3949 0 8px,#743b47 9px 10px);}
+.ember-cover div:nth-child(2) {transform:translateX(55px) rotate(20deg);background:repeating-linear-gradient(-55deg,#45243c 0 8px,#964f49 9px 10px);}
+.ember-cover div:last-child::before {content:"";position:absolute;inset:18px 23px 30px;background:radial-gradient(ellipse at 50% 56%,#fff4cd,#eda36e 18%,#a3565d 41%,#53314b 62%,transparent 66%);border:1px solid #a47273;border-radius:50% 50% 44% 44%;transform:rotate(-9deg);}
+.ember-cover div:last-child::after {content:"✧";position:absolute;font:20px Georgia,serif;bottom:8px;left:calc(50% - 9px);color:#ffdda7;}
+.card {border-radius:13px 34px 13px 13px; border:1px solid #dcad8965;background:linear-gradient(145deg,#643e4c,#422c43);color:#fff0e0;box-shadow:0 13px 23px #0d08184d;}
+.chip:focus-visible,.btn:focus-visible,input:focus-visible,a:focus-visible {outline:2px solid #ffd088;outline-offset:4px;}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+body.print-edition {background:#251b27;}
+.print-edition .ember-cover div {box-shadow:none;background:#553848;border-radius:8px;}
+.print-edition .card {background:#513645;border-radius:8px;box-shadow:none;}
+
+/* v6: softer alternative, two-player consent and carried house rules */
+.card.soft { border-style:dashed; }
+.soft-toggle { min-height:44px; }
+.consent, .rules-gate { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; width:100%; }
+.consent .fine, .rules-gate .lbl { width:100%; margin:0; }
+.consent .btn, .consent .chip, .rules-gate .btn, .rules-gate > .chip { flex:1 1 140px; min-height:44px; }
+.rule-list { list-style:none; padding:0; margin:4px 0; width:100%; display:grid; gap:8px; text-align:left; }
+.rule-list li { display:grid; grid-template-columns:1fr auto; gap:4px 10px; align-items:center; padding:10px 12px; border:1px solid rgba(255,255,255,.18); border-radius:14px; }
+.rule-list small { grid-column:1; opacity:.75; }
+.rule-list .chip { grid-row:1 / span 2; grid-column:2; min-height:44px; }
+.btn[disabled] { opacity:.45; }

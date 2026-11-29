@@ -16,7 +16,78 @@ window.TAGS = [
   ['restraint', 'Blindfolds, ties & being in charge'],
   ['food', 'Food play'],
   ['outfits', 'Outfits & lingerie'],
+  ['kissing', 'Kissing'],
+  ['feet', 'Foot or toe play'],
+  ['penetration', 'Penetrative sex'],
+  ['supported-pose', 'Standing or lifted positions'],
 ];
+// v6 setup hints for the engine: food starts excluded; media is never a setup exclusion.
+window.TAG_DEFAULT_OFF = ['food'];
+window.TAG_SETUP_HIDDEN = ['photos', 'photo', 'video'];
+
+// v6 card kit. Every adult card can carry:
+//   id   stable id (prefix + hash of the text), used for carried rules and the shuffle bag
+//   kind 'rule' | 'dare' | 'media' | 'pose' | 'request' | 'wild' | 'tie' | 'toast'
+//   both true when two-person, high-intimacy: both players confirm before any timer or rule starts
+//   alt  a softer alternative one tap away (an embrace, kissing, touch over clothes)
+//   when 'now' | 'pause' | 'next' (next game or turn; carried rules are always 'next')
+//   n    games a carried rule lasts (rules only)
+//   contact 'talk' | 'touch' | 'kiss' | 'intimate' | 'sex' (shown before Start)
+// CARDKIT.finish() fills safe defaults and adds narrow tags from the wording, so an
+// exclusion still catches a legacy card whose author forgot its tag.
+(function () {
+  const hash = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+  const RX = {
+    kissing: /\bkiss/i,
+    oral: /\b(go(es)? down on|oral|69\b|suck|lick|eat (her|him|\{P\}|\{M\}) out|eats? (her|him) out|deepthroat|tongue|face-sitting|sit(s|ting)? on (his|her|your|\{P\}’s|\{M\}’s) face|rides? (his|her|your|\{P\}’s|\{M\}’s) face|mouth (on|between|only|anywhere|is))/i,
+    penetration: /\b(fuck|have sex|sex (in|break|for)|seconds of sex|cowgirl|missionary|slide into|slides? in|inside (her|you|him|\{P\}|\{M\})|sitting on (his|\{P\}’s) cock|lower yourself onto|finger (her|\{P\}|\{M\})|fingers? (curl|inside)|rides? you\b|ride (him|\{P\}|\{M\})(?![’']s)|\bsex\b|riding|ridden|quickie|joined|finish inside)/i,
+    strip: /\b(naked|nude|topless|bottomless|underwear only|in (your|just your) underwear|item of (your )?clothing|one item|an item|clothes off|undress|strip|commando|pantsless|everything off|bra off|panties off|cock out|top off|shirtless|boxers only|skin to skin|skin-to-skin)/i,
+    photos: /\b(photo|video|film|record|nude\b|sext|selfie|clip\b|voice note|camera)/i,
+    toys: /\b(toy|vibrator|remote)\b/i,
+    food: /\b(feed|something sweet|ice cube|whipped|chocolate|snack|bite or sip)/i,
+    feet: /\b(toes?|feet|foot|ankles?|soles)\b/i,
+    self: /\b(touch(ing)? yourself|touch yourselves|stroke yourself|make yourself come|on yourself|solo show)/i,
+    restraint: /\b(tied?|tying|blindfold|pin(s|ned)?\b|spank|wrists|hands behind your back|commands?|orders|in charge|at their mercy|kneel for)/i,
+    role: /\b(roleplay|in character|in role|strangers?\b|fake names|therapist)/i,
+    outfits: /\b(lingerie|outfit|costume|wear something)/i,
+  };
+  const SUPPORTED = /\b(stand(ing)?|against the wall|counter|lift|in the shower)\b/i;
+  const ALT = [
+    ['penetration', 'Lie together, clothed or skin to skin, and kiss slowly for the timer instead.'],
+    ['oral', 'Kiss their neck, wrists and collarbone instead — nothing below the chest.'],
+    ['self', 'Hold hands and tell them, in detail, what you would have done.'],
+    ['toys', 'Use your fingertips over their clothes instead of the toy.'],
+    ['restraint', 'Hold their hands softly instead — no holding down, no orders.'],
+    ['strip', 'Clothes stay on: hold each other tightly for the timer instead.'],
+    ['photos', 'Skip the camera: describe the shot you would have taken.'],
+    ['feet', 'A slow hand massage instead.'],
+    ['food', 'A kiss instead of anything to eat.'],
+    ['kissing', 'A long hug instead, cheek to cheek.'],
+  ];
+  const HIGH = ['oral', 'penetration', 'restraint', 'toys', 'self'];
+  const auto = t => { const s = String(t).replace(/^(Tie|Wild Card)!\s*/i, ''); const out = Object.keys(RX).filter(k => RX[k].test(s)); if (out.includes('penetration') && SUPPORTED.test(s)) out.push('supported-pose'); return out; };
+  const alt = tags => (ALT.find(([k]) => tags.includes(k)) || [0, 'A long embrace instead — 20 seconds, no talking.'])[1];
+  function finish(list, o = {}) {
+    for (const card of list) {
+      if (!card || typeof card !== 'object') continue;
+      const t = card.t != null ? card.t : String(card);
+      const tags = Array.from(new Set([...(card.tags || []), ...auto(t)]));
+      card.tags = tags;
+      if (!card.kind) card.kind = card.r ? 'rule' : (o.kind || (tags.includes('photos') && o.media !== false ? 'media' : 'dare'));
+      if (card.both == null) card.both = card.kind === 'media' ? card.who === 'both' : (tags.some(k => HIGH.includes(k)) || ((o.lv || 0) >= 3 && ['dare', 'request', 'wild', 'tie'].includes(card.kind)));
+      if (!card.alt) card.alt = alt(tags);
+      if (!card.when) card.when = card.kind === 'rule' ? 'next' : /\bpause\b/i.test(t) ? 'pause' : 'now';
+      if (!card.id) card.id = (o.prefix || card.kind) + '-' + hash(t);
+      if (card.kind === 'rule' && !card.n) card.n = 1;
+      if (!card.contact) card.contact = tags.includes('penetration') ? 'sex' : tags.some(k => ['oral', 'self', 'toys', 'strip'].includes(k)) ? 'intimate'
+        : tags.includes('kissing') ? 'kiss' : /\b(touch|hand|hug|lap|massage|grind|rub|hold|stroke|squeeze|sit)/i.test(t) ? 'touch' : 'talk';
+    }
+    return list;
+  }
+  // A text-only card (wild or tie) that still behaves like a string for older code paths.
+  const str = (t, extra) => Object.assign(new String(t), extra || {});
+  window.CARDKIT = { hash, auto, alt, finish, str, RX };
+})();
 
 const c = (t, tags, sec) => ({ t, tags: tags || [], sec: sec || 0 });
 
@@ -234,3 +305,6 @@ window.DECK = {
 
   cuddle: 'Cuddle card: lie down together, foreheads touching, and tell each other one thing you loved about tonight. 💛',
 };
+
+// v6: tag and default every card in this file (dice words stay plain strings).
+for (const fam of ['truth', 'dare', 'send', 'match']) DECK[fam].forEach((L, lv) => CARDKIT.finish(L, { kind: fam === 'truth' || fam === 'match' ? 'talk' : fam === 'send' ? 'request' : 'dare', lv, prefix: 'hm-' + fam + lv }));

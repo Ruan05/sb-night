@@ -216,7 +216,7 @@
   const groupOf = n => (n >= 1 && n <= 7 ? 'solid' : n >= 9 ? 'stripe' : null);
 
   const pool = {
-    name: '8-Ball Pool', emoji: '🎱', desc: '5 v 5 + the 8. Drag back to shoot. Scratch = strip.', rt: true,
+    name: '8-Ball Pool', emoji: '🎱', desc: '5 v 5 + the 8. Drag back to shoot. Call a clean shot.', rt: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { esc, nm, other, trig } = H();
@@ -266,7 +266,7 @@
         if (scratch) { P.msg = `Scratch!`; X.event(`🎱 Scratch! ${trig('bust', k)}`); }
         else if (sim.firstHit === null) { P.msg = 'Missed everything — foul'; keep = false; }
         else P.msg = own.length ? `${nm(k)} potted ${own.length} — shoot again` : '';
-        if (!scratch && own.length >= 2) X.event(`🎱 Double pot! ${nm(k)} gives ${nm(foe)} one 10-second command 😈`);
+        if (!H().quiet() && !scratch && own.length >= 2) X.event(`🎱 Double pot! ${nm(k)} gives ${nm(foe)} one 10-second command 😈`);
         if (!keep) P.turn = foe;
         sync(); hudDraw();
       }
