@@ -28,8 +28,6 @@
       if (a.k !== 'throw' || !exactInt(a.x, 0, 100) || !exactInt(a.y, 0, 100)) return false;
       const d = Math.hypot(a.x - 50, a.y - 50), bull = g.format === 'challenge' ? 4 : 7;
       const score = d <= bull ? 50 : d <= 15 ? 30 : d <= 25 ? 20 : d <= 41 ? 10 : 0;
-      if (d <= bull) H().milestone(g, H().other(from), 'Bullseye');
-      else if (Math.abs(d - 30) <= 3) H().milestone(g, H().other(from), 'Fire ring');
       g.shots.push({ x: a.x, y: a.y, by: from, score }); g.score[from] += score; g.throws[from]++;
       if (players.every(k => g.throws[k] === g.limit)) g.winner = win(g.score.h, g.score.g);
       else g.turn = H().other(from);
@@ -37,7 +35,7 @@
     },
     render(g, mine) {
       const last = g.shots.at(-1), fast = g.format === 'challenge';
-      return `${scores(g, g.score)}<div class="table-board dartboard" ${mine ? 'data-dart-flick' : ''} role="img" aria-label="Dartboard with moving sight and previous throw">
+      return `${scores(g, g.score)}<div class="table-board dartboard" role="img" aria-label="Dartboard with moving sight and previous throw">
         ${g.shots.slice(-6).map(s => dot('table-dot dart-' + s.by, s.x, s.y)).join('')}
         ${mine ? `<span class="dart-sweep" style="--speed:${fast ? 860 : 1550}ms;--dir:${(g.shots.length + g.reverse) % 2 ? 'alternate-reverse' : 'alternate'}"><span class="dart-sight"></span></span>` : ''}
         </div><p>${last ? `Last dart · ${last.score} points · ` : ''}${g.shots.length}/${2 * g.limit} throws</p>
@@ -70,7 +68,7 @@
   }
   const makeBall = hole => ({ x: hole.start[0], y: hole.start[1], strokes: 0, done: false, path: [] });
   const golf = {
-    name: 'After Dark Mini Golf', emoji: '⛳', desc: 'Play the same live course on both phones. Bank off the edges and avoid sand.', simul: true,
+    name: 'After Dark Mini Golf', emoji: '⛳', desc: 'Sink more holes in fewer putts. Sand slows the ball. Bank off the edges.',
     init(g) {
       g.offset = H().rnd(holes.length); g.hole = 0; g.limit = counts(g.format, 1, 3, 4);
       g.cards = { h: [], g: [] }; this.reset(g);
@@ -78,20 +76,15 @@
     course(g) { return holes[(g.hole + g.offset) % holes.length]; },
     reset(g) { g.balls = { h: makeBall(this.course(g)), g: makeBall(this.course(g)) }; },
     readMove(a, app) {
-      const { S, mode, me } = H();
-      a.hole = S.g.hole;
-      a.stroke = S.g.balls[mode === 'solo' ? S.g.turn : me].strokes;
       a.angle = Number(app.querySelector('#golf-angle')?.value);
       a.power = Number(app.querySelector('#golf-power')?.value);
     },
     move(g, from, a) {
-      if (a.hole !== g.hole || a.stroke !== g.balls[from].strokes || (H().mode === 'solo' && from !== g.turn) || g.balls[from].done || a.k !== 'putt' || !exactInt(a.angle, 0, 359) || !exactInt(a.power, 10, 96)) return false;
+      if (a.k !== 'putt' || !exactInt(a.angle, 0, 359) || !exactInt(a.power, 10, 96)) return false;
       const ball = g.balls[from], foe = H().other(from);
       Object.assign(ball, putt(ball.x, ball.y, a.angle, a.power, this.course(g), g.format === 'challenge'));
       ball.strokes++;
       ball.done = ball.sunk || ball.strokes === 6;
-      if (ball.sunk && ball.strokes === 1) H().milestone(g, foe, 'Hole-in-one');
-      if (ball.strokes === 4) H().milestone(g, from, 'Over par', 'strip');
       if (!g.balls[foe].done) g.turn = foe;
       if (!players.every(k => g.balls[k].done)) return true;
       for (const k of players) g.cards[k].push(g.balls[k].sunk ? g.balls[k].strokes : 8);
@@ -102,9 +95,7 @@
       return true;
     },
     render(g, mine) {
-      const k = H().mode === 'solo' ? g.turn : H().me;
-      const hole = this.course(g), ball = g.balls[k];
-      mine = mine && !ball.done;
+      const hole = this.course(g), ball = g.balls[g.turn];
       const totals = Object.fromEntries(players.map(k => [k, g.cards[k].reduce((sum, n) => sum + n, 0)]));
       const [sx, sy, sr] = hole.sand, [wx, wy, ww, wh] = hole.wall;
       const angle = Math.round((Math.atan2(ball.y - hole.cup[1], hole.cup[0] - ball.x) * 180 / Math.PI + 360) % 360) % 360;
@@ -156,24 +147,5 @@
     },
     mark: () => '🤼',
   };
-  let flick = null;
-  document.addEventListener('pointerdown', e => {
-    const board = e.target.closest('[data-dart-flick]');
-    if (!board) return;
-    flick = { id: e.pointerId, board, x:e.clientX, y:e.clientY };
-    board.setPointerCapture(e.pointerId);
-  });
-  document.addEventListener('pointercancel', e => { if (flick?.id === e.pointerId) flick = null; });
-  document.addEventListener('pointerup', e => {
-    const f = flick;
-    if (f?.id !== e.pointerId) return;
-    flick = null;
-    const r = f.board.getBoundingClientRect(), dx=e.clientX-f.x, dy=e.clientY-f.y;
-    if (!f.board.isConnected || dy > -r.height * .08) return;
-    const x = Math.round(clamp((e.clientX - r.left + dx * .18) / r.width * 100,0,100));
-    const y = Math.round(clamp((e.clientY - r.top + dy * .25) / r.height * 100,0,100));
-    H().action({ a:'mv', k:'throw', x, y });
-  });
-
   window.HM_TABLE_GAMES = { darts, golf, ring };
 })();

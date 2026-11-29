@@ -64,7 +64,7 @@ window.createBus = function ({ onMessage, onStatus, onHello, getHello, joinCode 
     if (conn && conn.open) { try { conn.send({ t, d }); return true; } catch (e) {} }
     return false;
   }
-  const heartbeat = setInterval(() => {
+  setInterval(() => {
     if (!conn || !conn.open) return;
     send('ping', Date.now());
     if (Date.now() - lastSeen > 7000) { status('reconnecting'); try { conn.close(); } catch (e) {} if (!isHost) retry(); }
@@ -81,12 +81,6 @@ window.createBus = function ({ onMessage, onStatus, onHello, getHello, joinCode 
     send, isHost, code,
     get open() { return !!(conn && conn.open); },
     inviteUrl: location.origin + location.pathname + '?join=' + code,
-    close() {
-      dead = true; clearTimeout(timer); clearInterval(heartbeat);
-      document.removeEventListener('visibilitychange', wake);
-      window.removeEventListener('pageshow', wake);
-      window.removeEventListener('online', wake);
-      try { peer.destroy(); } catch (_) {}
-    },
+    close() { dead = true; try { peer.destroy(); } catch (e) {} },
   };
 };
