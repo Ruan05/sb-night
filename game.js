@@ -1,234 +1,447 @@
-// Slow Burn: game engine plus renderer. The host (or the only phone, in solo mode) owns the state.
-// Every string shown to players passes through esc(), and the card text is static.
+// Hot Moves: classic 2-player games with spicy stakes. The host (or the only phone, in solo mode) owns the state.
+// Every dynamic string shown to players passes through esc().
 (function () {
   const $app = document.getElementById('app');
   const $banner = document.getElementById('banner');
-  const TYPES = ['truth', 'dare', 'wyr', 'dice', 'send'];
-  const LABEL = { truth: 'Truth', dare: 'Dare', wyr: 'Would you rather', dice: 'Dice', send: 'Send a dare', yes: 'From your Yes list' };
   const rnd = n => { const b = new Uint32Array(1); crypto.getRandomValues(b); return b[0] % n; };
   const token = () => { const b = new Uint8Array(12); crypto.getRandomValues(b); return Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); };
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const other = k => (k === 'h' ? 'g' : 'h');
   const clone = o => JSON.parse(JSON.stringify(o));
-  const NONIDEMPOTENT = ['go', 'done', 'pass', 'swap', 'cool', 'cuddle', 'again', 'more', 'choose'];
+  const num = v => (Number.isFinite(+v) ? +v : 0);
 
   let S = null, me = 'h', mode = null, bus = null, skew = 0, net = 'offline';
-  let lastHolder = null, draft = { ceil: 3, nos: [] }, joinTimer = null;
-  const params = new URLSearchParams(location.search);
-  const joinCode = params.get('join');
+  let lastHolder = null, draft = { ceil: 2, nos: [] }, joinTimer = null, soloPeek = null;
+  const joinCode = new URLSearchParams(location.search).get('join');
 
-  // ---------- state ----------
-  const newPlayer = () => ({ name: '', ready: false, ceil: 3, nos: [] });
-  function freshState(len) {
-    return {
-      v: 1, phase: 'lobby', len: len || 3, sets: len === 2 ? 4 : 5, set: 0, lvl: 0, cap: 3,
-      plan: [], round: 0, turn: 'h', players: { h: newPlayer(), g: newPlayer() },
-      card: null, score: 0, matches: [], matchedLvls: [], used: {}, paused: false, pausedLeft: 0,
-      timer: null, notice: '', finale: null, cuddled: false, heat: null, splash: '', guestTok: null,
-    };
-  }
-  const nos = () => new Set([...(S.players.h.nos || []), ...(S.players.g.nos || [])]);
+  const TIE = [
+    ['Tie! Hold hands and kiss for the whole timer.', 'Tie! Swap one compliment each — make it count.'],
+    ['Tie! Kiss for the whole timer. First to pull away picks nothing next round.', 'Tie! Both remove one item of clothing.'],
+    ['Tie! Undress each other by one item — at the same time.', 'Tie! Five-minute make-out, starting now.'],
+    ['Tie! You both win — take it to the bedroom for the whole timer.', 'Tie! Each of you gives one command; the other follows.'],
+  ];
+  TIE.push(...(window.TIE_X || []));
   const nm = k => (S && S.players[k].name) || (k === 'h' ? 'Player 1' : 'Player 2');
   const fill = (t, active) => t.replace(/\{P\}/g, () => nm(other(active))).replace(/\{M\}/g, () => nm(active));
-  const secs = (s, L) => (L === 3 ? Math.max(s || 0, 120) : s);
-
+  const nos = () => new Set([...(S.players.h.nos || []), ...(S.players.g.nos || [])]);
   function pick(key, list, n) {
     const banned = nos();
     const ok = list.map((x, i) => [x, i]).filter(([x]) => !(x.tags || []).some(t => banned.has(t)));
     let used = S.used[key] || [];
     let avail = ok.filter(([, i]) => !used.includes(i));
     if (avail.length < n) { used = []; avail = ok; }
-    const chosen = shuffle(avail).slice(0, n);
-    S.used[key] = used.concat(chosen.map(([, i]) => i));
-    return chosen.map(([x]) => x);
+    const ch = shuffle(avail).slice(0, n);
+    S.used[key] = used.concat(ch.map(([, i]) => i));
+    return ch.map(([x]) => x);
+  }
+  const secs = (s, L) => (L >= 3 ? Math.max(s || 0, s ? 60 : 0) : s || 30);
+  const tieCard = L => { const ban = nos(); const opts = TIE[L].map((t, i) => [t, (TIE_TAGS[L] || [])[i] || []]).filter(([, tg]) => !tg.some(x => ban.has(x))); const o = opts.length ? opts[rnd(opts.length)][0] : TIE[0][0]; return { t: o, sec: 60 }; };
+  const sexOf = k => (S && S.players[k] && S.players[k].sex) || null;
+  const pairSex = k => { const a = sexOf(k), b = sexOf(other(k)); return a && b && a !== b ? a : null; };
+  function trig(kind, active) {
+    const ban = nos(), sx = pairSex(active), G = window.SEXED && SEXED[kind] && SEXED[kind][S.lvl];
+    if (sx && G && G[sx] && !G[sx][1].some(x => ban.has(x)) && rnd(3)) return fill(G[sx][0], active);
+    for (let L = S.lvl; L >= 0; L--) if (!(TRIGGERS[kind + 'Tags'][L] || []).some(x => ban.has(x))) return fill(TRIGGERS[kind][L], active);
+    return fill(TRIGGERS[kind][0], active);
   }
 
-  function dealCard(type) {
-    const L = S.lvl, t = S.turn;
-    const card = { type, lvl: L, turn: t, id: token().slice(0, 8) };
-    if (type === 'truth' || type === 'dare') {
-      const [x] = pick(type + L, DECK[type][L], 1);
-      card.text = fill(x.t, t); card.sec = type === 'dare' ? secs(x.sec, L) : 0;
-    } else if (type === 'wyr') {
-      const [x] = pick('wyr' + L, DECK.wyr[L].map(o => ({ o: [o[0], o[1]], tags: o[2] || [] })), 1);
-      card.opts = x.o; card.picks = { h: null, g: null };
-    } else if (type === 'dice') {
-      card.act = DECK.dice.act[L][rnd(6)]; card.place = fill(DECK.dice.place[L][rnd(6)], t); card.sec = secs(DECK.dice.sec[L], L);
-      card.text = `${card.act} ${card.place}`;
-    } else if (type === 'send') {
-      card.choices = pick('send' + L, DECK.send[L], 3).map(x => ({ t: fill(x.t, t), sec: secs(x.sec, L) }));
-      card.chosen = null;
-    } else if (type === 'yes') {
-      const m = S.matches[rnd(S.matches.length)];
-      card.text = `“${m}” — you both said yes. Start it right now if you can — or seal the plan with a kiss and pick the day.`;
-      card.sec = [60, 60, 90, 120][L];
-    } else if (type === 'match') {
-      card.items = pick('match' + L, DECK.match[L], 4).map(x => x.t);
-      card.votes = { h: {}, g: {} }; card.revealed = false; card.hits = [];
+  // ================= GAMES =================
+  const LINES3 = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+  const GAMES = {
+    ttt: {
+      name: 'Tic-Tac-Toe', emoji: '❌', desc: 'Three in a row.',
+      init: g => { g.b = Array(9).fill(null); },
+      move(g, from, m) {
+        const i = m.i | 0; if (g.b[i] || i < 0 || i > 8) return false;
+        g.b[i] = from;
+        if (LINES3.some(l => l.every(x => g.b[x] === from))) g.winner = from;
+        else if (g.b.every(Boolean)) g.winner = 'draw';
+        else g.turn = other(from);
+        return true;
+      },
+      render: (g, mine) => `<div class="board ttt">${g.b.map((c, i) => `<button class="cell" ${!c && mine ? `data-a="mv" data-i="${i}"` : 'disabled'}>${c ? (c === 'h' ? '❌' : '⭕') : ''}</button>`).join('')}</div>`,
+      mark: k => (k === 'h' ? '❌' : '⭕'),
+    },
+    c4: {
+      name: 'Connect Four', emoji: '🔴', desc: 'Drop discs, line up four.',
+      init: g => { g.b = Array(42).fill(null); g.lastI = -1; },
+      move(g, from, m) {
+        const c = m.i | 0; if (c < 0 || c > 6) return false;
+        let r = 5; while (r >= 0 && g.b[r * 7 + c]) r--;
+        if (r < 0) return false;
+        g.b[r * 7 + c] = from; g.lastI = r * 7 + c;
+        const at = (rr, cc) => (rr >= 0 && rr < 6 && cc >= 0 && cc < 7 ? g.b[rr * 7 + cc] : null);
+        const win = [[0, 1], [1, 0], [1, 1], [1, -1]].some(([dr, dc]) => {
+          let n = 1;
+          for (let k = 1; at(r + dr * k, c + dc * k) === from; k++) n++;
+          for (let k = 1; at(r - dr * k, c - dc * k) === from; k++) n++;
+          return n >= 4;
+        });
+        if (win) g.winner = from; else if (g.b.every(Boolean)) g.winner = 'draw'; else g.turn = other(from);
+        return true;
+      },
+      render: (g, mine) => `<div class="board c4">${g.b.map((x, i) => `<button class="cell ${x ? 'd' + x : ''} ${i === g.lastI ? 'drop' : ''}" ${mine ? `data-a="mv" data-i="${i % 7}"` : 'disabled'}></button>`).join('')}</div><p class="muted small">Tap a column to drop.</p>`,
+      mark: k => (k === 'h' ? '🔴' : '🟡'),
+    },
+    dots: {
+      name: 'Dots & Boxes', emoji: '🔲', desc: 'Close a box, go again.',
+      init: g => { g.lines = {}; g.box = Array(9).fill(null); g.score = { h: 0, g: 0 }; },
+      move(g, from, m) {
+        const id = String(m.l || '');
+        if (!/^[hv]-\d-\d$/.test(id) || g.lines[id]) return false;
+        const [t, r, c] = [id[0], +id[2], +id[4]];
+        if ((t === 'h' && (r > 3 || c > 2)) || (t === 'v' && (r > 2 || c > 3))) return false;
+        g.lines[id] = from;
+        let made = 0;
+        for (let br = 0; br < 3; br++) for (let bc = 0; bc < 3; bc++) {
+          const k = br * 3 + bc;
+          if (g.box[k]) continue;
+          if (g.lines[`h-${br}-${bc}`] && g.lines[`h-${br + 1}-${bc}`] && g.lines[`v-${br}-${bc}`] && g.lines[`v-${br}-${bc + 1}`]) { g.box[k] = from; g.score[from]++; made++; }
+        }
+        if (g.box.every(Boolean)) g.winner = g.score.h > g.score.g ? 'h' : 'g';
+        else if (!made) g.turn = other(from);
+        return true;
+      },
+      render(g, mine) {
+        let h = '<div class="board dots">';
+        for (let R = 0; R < 7; R++) for (let C = 0; C < 7; C++) {
+          if (R % 2 === 0 && C % 2 === 0) h += '<i class="dot"></i>';
+          else if (R % 2 === 0) { const id = `h-${R / 2}-${(C - 1) / 2}`; h += `<button class="ln hz ${g.lines[id] ? 'on l' + g.lines[id] : ''}" ${!g.lines[id] && mine ? `data-a="mv" data-l="${id}"` : 'disabled'}></button>`; }
+          else if (C % 2 === 0) { const id = `v-${(R - 1) / 2}-${C / 2}`; h += `<button class="ln vt ${g.lines[id] ? 'on l' + g.lines[id] : ''}" ${!g.lines[id] && mine ? `data-a="mv" data-l="${id}"` : 'disabled'}></button>`; }
+          else { const o = g.box[((R - 1) / 2) * 3 + (C - 1) / 2]; h += `<i class="bx ${o ? 'b' + o : ''}">${o ? esc([...nm(o)][0]) : ''}</i>`; }
+        }
+        return h + `</div><p class="muted small">${esc(nm('h'))} ${g.score.h} · ${g.score.g} ${esc(nm('g'))}</p>`;
+      },
+      mark: k => (k === 'h' ? '🟥' : '🟨'),
+    },
+    memo: {
+      name: 'Memory Match', emoji: '🃏', desc: 'Find pairs — each pair earns a moment.',
+      init: g => { g.cards = shuffle(['💋', '🔥', '🍓', '🌙', '🫦', '🍷', '💋', '🔥', '🍓', '🌙', '🫦', '🍷']); g.taken = {}; g.open = []; g.score = { h: 0, g: 0 }; g.moment = null; },
+      move(g, from, m) {
+        if (m.flipback) { if (g.open.length !== 2) return false; g.open = []; g.turn = other(from); return true; }
+        const i = m.i | 0;
+        if (g.open.length >= 2 || g.taken[i] || g.open.includes(i) || i < 0 || i > 11) return false;
+        g.open.push(i); g.moment = null;
+        if (g.open.length === 2) {
+          const [a, b] = g.open;
+          if (g.cards[a] === g.cards[b]) {
+            g.taken[a] = g.taken[b] = from; g.score[from]++; g.open = [];
+            const L = S.lvl;
+            const acts = DECK.dice.act[L].filter(x => !(nos().has('oral') && /suck|lick/i.test(x)));
+            g.moment = `${nm(from)} found ${g.cards[a]}! ${nm(other(from))}, ${acts[rnd(acts.length)].toLowerCase()} ${fill(DECK.dice.place[L][rnd(6)], other(from))} for ${L >= 3 ? 20 : 10} seconds.`;
+            if (Object.keys(g.taken).length === 12) g.winner = g.score.h === g.score.g ? 'draw' : (g.score.h > g.score.g ? 'h' : 'g');
+          }
+        }
+        return true;
+      },
+      render(g, mine) {
+        const peek = g.open.length === 2;
+        return `${g.moment ? `<p class="notice">${esc(g.moment)}</p>` : ''}<div class="board memo">${g.cards.map((c, i) => {
+          const up = g.taken[i] || g.open.includes(i);
+          return `<button class="cell card2 ${up ? 'up' : ''} ${g.taken[i] ? 't' + g.taken[i] : ''}" ${!up && mine && !peek ? `data-a="mv" data-i="${i}"` : 'disabled'}>${up ? c : '🕯️'}</button>`;
+        }).join('')}</div>
+        ${peek ? (mine ? `<button class="btn ghost" data-a="mv" data-flipback="1">No match — flip back</button>` : `<p class="muted">No match…</p>`) : ''}
+        <p class="muted small">${esc(nm('h'))} ${g.score.h} · ${g.score.g} ${esc(nm('g'))}</p>`;
+      },
+      mark: () => '🃏',
+    },
+    rps: {
+      name: 'Rock Paper Scissors', emoji: '✂️', desc: 'Secret picks, first to 2.', simul: true,
+      init: g => { g.p = { h: null, g: null }; g.wins = { h: 0, g: 0 }; g.last = null; },
+      move(g, from, m) {
+        const p = m.p; if (!['r', 'p', 's'].includes(p) || g.p[from]) return false;
+        g.p[from] = p;
+        if (g.p.h && g.p.g) {
+          const beats = { r: 's', p: 'r', s: 'p' };
+          const w = g.p.h === g.p.g ? 'draw' : beats[g.p.h] === g.p.g ? 'h' : 'g';
+          if (w !== 'draw') g.wins[w]++;
+          g.last = { h: g.p.h, g: g.p.g, w }; g.p = { h: null, g: null };
+          if (g.wins.h >= 2) g.winner = 'h'; else if (g.wins.g >= 2) g.winner = 'g';
+        }
+        return true;
+      },
+      render(g) {
+        const E = { r: '🪨', p: '📄', s: '✂️' };
+        const last = g.last ? `<div class="reveal"><div class="flip"><b>${esc(nm('h'))}</b><span class="huge">${E[g.last.h]}</span></div><div class="flip"><b>${esc(nm('g'))}</b><span class="huge">${E[g.last.g]}</span></div></div><p class="muted">${g.last.w === 'draw' ? 'Draw — again!' : esc(nm(g.last.w)) + ' takes it'}</p>` : '';
+        const mineP = g.p[me];
+        return `${last}<p class="muted small">${esc(nm('h'))} ${g.wins.h} · ${g.wins.g} ${esc(nm('g'))} — first to 2</p>
+          ${g.winner ? '' : mineP ? `<div class="spin"></div><p class="muted">Locked in ${E[mineP]} — waiting…</p>` : `<div class="rps">${['r', 'p', 's'].map(p => `<button class="opt huge" data-a="mv" data-p="${p}" data-as="${me}">${E[p]}</button>`).join('')}</div>`}`;
+      },
+      mark: () => '✂️',
+    },
+    pig: {
+      name: 'Pig (dice)', emoji: '🎲', desc: 'Push your luck to 25. A 1 loses the turn.',
+      init: g => { g.tot = { h: 0, g: 0 }; g.cur = 0; g.roll = null; },
+      move(g, from, m) {
+        if (m.k === 'roll') {
+          const d = 1 + rnd(6); g.roll = d;
+          if (d === 1) { g.cur = 0; g.turn = other(from); g.bust = from; g.event = trig('bust', from); }
+          else { g.cur += d; g.bust = null; g.event = null; if (g.tot[from] + g.cur >= 25) { g.tot[from] += g.cur; g.cur = 0; g.winner = from; } }
+          return true;
+        }
+        if (m.k === 'hold') {
+          if (!g.cur) return false;
+          g.tot[from] += g.cur; g.cur = 0; g.roll = null; g.bust = null; g.event = null;
+          if (g.tot[from] >= 25) g.winner = from; else g.turn = other(from);
+          return true;
+        }
+        return false;
+      },
+      render(g, mine) {
+        const F = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+        return `<div class="pig"><div><b>${esc(nm('h'))}</b><span>${g.tot.h}</span></div><div><b>${esc(nm('g'))}</b><span>${g.tot.g}</span></div></div>
+          <div class="die">${g.roll ? F[g.roll] : '🎲'}</div>
+          <p class="muted">${g.bust ? esc(nm(g.bust)) + ' rolled a 1 — bust! 🐷' : 'This turn: <b>' + num(g.cur) + '</b>'}</p>${g.event ? `<p class="notice big2">${esc(g.event)}</p>` : ''}
+          ${mine ? `<button class="btn" data-a="mv" data-k="roll">Roll</button><button class="btn ghost" data-a="mv" data-k="hold" ${g.cur ? '' : 'disabled'}>Hold (+${g.cur})</button>` : ''}`;
+      },
+      mark: () => '🎲',
+    },
+    ship: {
+      name: 'Strip Battleship', emoji: '🚢', desc: 'Sink their fleet. Every sunk ship costs something.',
+      init(g) {
+        const place = () => {
+          const occ = new Set(), ships = [];
+          for (const len of [3, 2, 2]) {
+            for (let tries = 0; tries < 200; tries++) {
+              const hz = rnd(2), r = rnd(hz ? 5 : 6 - len), c = rnd(hz ? 6 - len : 5);
+              const cells = Array.from({ length: len }, (_, k) => (hz ? r * 5 + c + k : (r + k) * 5 + c));
+              if (cells.every(x => !occ.has(x))) { cells.forEach(x => occ.add(x)); ships.push(cells); break; }
+            }
+          }
+          return ships;
+        };
+        g.ships = { h: place(), g: place() }; g.shots = { h: {}, g: {} }; g.sunk = { h: [], g: [] }; g.event = null;
+      },
+      move(g, from, m) {
+        const i = m.i | 0, foe = other(from);
+        if (i < 0 || i > 24 || g.shots[from][i]) return false;
+        const ship = g.ships[foe].findIndex(s => s.includes(i));
+        g.shots[from][i] = ship >= 0 ? 'x' : 'o';
+        g.lastRes = g.lastRes || {}; g.lastRes[from] = ship >= 0 ? 'x' : 'o';
+        g.event = null;
+        if (ship >= 0 && g.ships[foe][ship].every(x => g.shots[from][x]) && !g.sunk[foe].includes(ship)) {
+          g.sunk[foe].push(ship);
+          g.event = 'Sunk! ' + trig('sunk', foe);
+          if (g.sunk[foe].length === 3) g.winner = from;
+        }
+        if (!g.winner) g.turn = foe;
+        return true;
+      },
+      view(g, k) {
+        const foe = other(k); const vis = new Set(Object.keys(g.shots[k]).map(Number));
+        void vis; g.ships[foe] = g.ships[foe].map((s, si) => (g.sunk[foe].includes(si) ? s : []));
+      },
+      render(g, mine) {
+        const foe = other(me);
+        const own = new Set(g.ships[me].flat());
+        const sunkFoe = new Set(g.sunk[foe].flatMap(si => g.ships[foe][si]));
+        const theirs = Array.from({ length: 25 }, (_, i) => { const s = g.shots[me][i]; return `<button class="cell sea ${s === 'x' ? (sunkFoe.has(i) ? 'sunk' : 'hit') : s === 'o' ? 'miss' : ''}" ${!s && mine ? `data-a="mv" data-i="${i}"` : 'disabled'}>${s === 'x' ? '💥' : s === 'o' ? '·' : ''}</button>`; }).join('');
+        const mineB = Array.from({ length: 25 }, (_, i) => { const s = g.shots[foe][i]; return `<i class="cell sea sm ${own.has(i) ? 'ship' : ''} ${s === 'x' ? 'hit' : s === 'o' ? 'miss' : ''}">${s === 'x' ? '💥' : s === 'o' ? '·' : ''}</i>`; }).join('');
+        const lr = g.lastRes && g.lastRes[me];
+        return `${g.event ? `<p class="notice big2">${esc(g.event)}</p>` : ''}${lr && !g.event ? `<p class="muted small">Your last shot: ${lr === 'x' ? 'HIT 💥' : 'miss 🌊'}</p>` : ''}<p class="lbl">Their waters ${'🚢'.repeat(3 - g.sunk[foe].length)}</p><div class="board sea5">${theirs}</div>
+          <p class="lbl">Your fleet ${'🚢'.repeat(3 - g.sunk[me].length)}</p><div class="board sea5 small5">${mineB}</div>`;
+      },
+      mark: () => '🚢',
+    },
+  };
+
+  Object.assign(GAMES, window.HM_GAMES || {}, window.HM_GAMES2 || {}, window.HM_GAMES3 || {}, window.HM_GAMES4 || {}, window.HM_GAMES5 || {});
+  const ORDER = ['worms', 'lane', 'hill', 'flight', 'snake', 'g2048', 'stack', 'ludo', 'pool', 'hockey', 'quick', 'draw', 'charades', 'quiz', 'pong', 'chess', 'keys', 'ship', 'c4', 'dots', 'memo', 'rps', 'pig', 'ttt'];
+  function moment(doer, sec) {
+    const L = S.lvl, acts = DECK.dice.act[L].filter(x => !(nos().has('oral') && /suck|lick/i.test(x)));
+    const tsx = pairSex(other(doer)), GP = window.SEXED && SEXED.places[L] && tsx ? SEXED.places[L][tsx] : null;
+    const places = GP || DECK.dice.place[L];
+    return `${nm(doer)}: ${acts[rnd(acts.length)].toLowerCase()} ${fill(places[rnd(places.length)], doer)} for ${sec || (L >= 3 ? 20 : 10)} seconds.`;
+  }
+  window.HM = { rnd, esc, other, fill, trig: (k, a) => trig(k, a), moment, nm: k => nm(k), get S() { return S; }, get me() { return me; }, get mode() { return mode; } };
+
+  // ================= STATE =================
+  const newPlayer = () => ({ name: '', ready: false, ceil: 3, nos: [], wins: 0, sex: null, mercy: 0 });
+  function freshState() {
+    return { v: 1, phase: 'lobby', lvl: 0, cap: 3, chooser: 'h', gameId: null, g: null, result: null, forfeit: null,
+      players: { h: newPlayer(), g: newPlayer() }, timer: null, paused: false, pausedLeft: 0, stakes: null,
+      guestTok: null, played: 0, used: {}, notice: '', cuddled: false, history: [], rules: [] };
+  }
+
+  function dealForfeit(loser, lv, n, filt) {
+    const L = lv == null ? S.lvl : lv;
+    const sx = pairSex(loser), GX = sx && window.SEXED && SEXED.forfeits[L] ? SEXED.forfeits[L][sx] : [];
+    const all = FORFEITS[L].concat(GX, GX); // gendered cards weighted x2 when both genders are set
+    const list = filt ? all.filter(filt) : all;
+    const seen = new Set();
+    let out = pick('ff' + L + (sx || '') + (filt === isPic ? 'p' : filt ? 'a' : ''), list.length ? list : all, (n || 3) + 2).filter(x => !seen.has(x.t) && seen.add(x.t)).slice(0, n || 3);
+    return out.map(x => ({ t: fill(x.t, loser), sec: secs(x.sec, L), r: x.r ? fill(x.r, loser) : null, night: /night/i.test(x.t), n: x.n || 1 }));
+  }
+  function redeal(F) {
+    if (F.kind) { const [c] = dealForfeit(F.for, S.cap, 1, F.kind === 'pic' ? isPic : isAct); if (c) c.t = (F.kind === 'pic' ? '📸 MAX-HEAT TASK: ' : '🔥 MAX-HEAT DARE: ') + c.t; return c || F.chosen; }
+    const [c] = dealForfeit(F.for, F.lv);
+    if (c && F.dbl) { c.t = '⚡ DOUBLE: ' + c.t; c.sec = c.sec ? c.sec * 2 : 0; }
+    return c || F.chosen;
+  }
+  const isPic = x => (x.tags || []).includes('photos');
+  const isAct = x => !isPic(x) && !x.r;
+  function endGame() {
+    const w = S.g.winner; S.played++;
+    S.rules = (S.rules || []).filter(r => r.night || (r.until != null ? r.until > S.played : r.at >= S.played));
+    S.history.push({ id: S.gameId, w });
+    if (w === 'draw') {
+      S.notice = '';
+      S.forfeit = { tie: true, chosen: tieCard(S.lvl) };
+      S.chooser = rnd(2) ? 'h' : 'g';
+      S.streak = null;
+    } else {
+      S.players[w].wins++;
+      const L = other(w);
+      S.streak = S.streak && S.streak.k === w ? { k: w, n: S.streak.n + 1 } : { k: w, n: 1 };
+      const hat = S.streak.n >= 3 && S.streak.n % 3 === 0;
+      S.forfeit = { by: w, for: L, choices: dealForfeit(L, hat ? S.cap : null), chosen: null, hat, lv: hat ? S.cap : null };
+      S.chooser = L;
+      S.notice = hat ? `🎩 HAT-TRICK! ${nm(w)} won 3 in a row — ${nm(L)}’s forfeit jumps to ${LEVELS[S.cap].name} ${LEVELS[S.cap].emoji}`
+        : S.streak.n === 2 ? `🔥 ${nm(w)} is on a streak — and earns a free 30-second command on top!` : '';
+      if (S.streak.n >= 2 && !S.players[L].mercy) { S.players[L].mercyNext = 1; S.notice += (S.notice ? ' ' : '') + `🛡️ ${nm(L)} earns a Mercy shield for next time.`; }
     }
-    S.card = card; S.timer = null; S.notice = '';
+    if (S.played % 3 === 0 && window.WILDS) {
+      const ban = nos(), bad = t => (ban.has('oral') && /oral|69/i.test(t)) || (ban.has('strip') && /naked|clothing|underwear|swap one item|skin-to-skin/i.test(t));
+      const list = WILDS[S.lvl].filter(t => !bad(t)); S.wild = list.length ? list[rnd(list.length)] : null;
+    } else S.wild = null;
+    S.phase = 'result'; S.timer = null;
   }
 
-  function startSet(splash) {
-    const n = S.set === 0 ? 1 : S.len;
-    S.plan = shuffle(TYPES).slice(0, n);
-    if (S.set > 0 && !S.plan.some(x => x === 'dare' || x === 'dice' || x === 'send')) S.plan[n - 1] = 'dare';
-    if (S.lvl >= 1 && S.matches.length && rnd(2)) S.plan[n - 1] = 'yes';
-    S.round = 0; S.card = null; S.heat = null; S.splash = splash || 'new';
-    S.phase = 'set';
-  }
-  function nextRound() {
-    if (S.round >= S.plan.length) return endSet();
-    S.turn = other(S.turn);
-    dealCard(S.plan[S.round]); S.round++;
-    S.phase = 'round';
-  }
-  function endSet() {
-    if (S.set >= S.sets - 1) return finish();
-    S.set++;
-    if (S.lvl >= S.cap) return startSet('max');
-    S.phase = 'heat'; S.heat = { h: null, g: null }; S.card = null;
-  }
-  function finish() {
-    S.phase = 'final'; S.card = null; S.timer = null; S.paused = false;
-    if (!S.cuddled) S.finale = S.matches.length ? S.matches[rnd(S.matches.length)] : null;
-  }
-
-  // ---------- reducer (host / solo only) ----------
+  const NONIDEMPOTENT = ['start', 'choose', 'done', 'swap', 'cool', 'cuddle', 'finish', 'menu', 'mv', 'go'];
   function act(from, a) {
     if (!S) return;
-    if (a.sv != null && a.sv !== S.v && NONIDEMPOTENT.includes(a.a)) return; // stale or double tap
-    const P = S.players[from], c = S.card;
-    const doer = c ? (c.type === 'send' && c.chosen ? other(c.turn) : c.turn) : null;
+    if (a.sv != null && a.sv !== S.v && NONIDEMPOTENT.includes(a.a) && !(a.a === 'mv' && S.gameId && GAMES[S.gameId].simul)) return;
+    const P = S.players[from], F = S.forfeit;
     switch (a.a) {
       case 'setup':
         if (S.phase !== 'setup' || P.ready) return;
         P.name = String(a.name || '').trim().slice(0, 20) || (from === 'h' ? 'Player 1' : 'Player 2');
-        P.ceil = Math.max(1, Math.min(3, a.ceil | 0));
-        P.nos = (a.nos || []).filter(x => TAGS.some(t => t[0] === x)); P.ready = true;
-        if (S.players.h.ready && S.players.g.ready) {
-          S.cap = Math.min(S.players.h.ceil, S.players.g.ceil);
-          S.turn = rnd(2) ? 'h' : 'g'; S.set = 0; S.lvl = 0; startSet('new');
-        }
+        P.sex = a.sex === 'm' || a.sex === 'f' ? a.sex : null; P.ceil = Math.max(0, Math.min(LEVELS.length - 1, a.ceil | 0)); P.nos = (a.nos || []).filter(x => TAGS.some(t => t[0] === x)); P.ready = true;
+        if (S.players.h.ready && S.players.g.ready) { S.cap = Math.min(S.players.h.ceil, S.players.g.ceil); S.chooser = rnd(2) ? 'h' : 'g'; S.phase = 'menu'; }
         break;
-      case 'len': if (S.phase === 'lobby' || S.phase === 'setup') { S.len = a.len === 2 ? 2 : 3; S.sets = S.len === 2 ? 4 : 5; } break;
+      case 'start': {
+        if (S.phase !== 'menu' || from !== S.chooser || !GAMES[a.id] || (GAMES[a.id].duoOnly && mode === 'solo')) return;
+        S.wild = null; S.gameId = a.id; S.g = { turn: S.chooser, winner: null, id: token().slice(0, 8) }; GAMES[a.id].init(S.g);
+        S.phase = 'play'; S.notice = ''; break;
+      }
+      case 'mv': {
+        if (S.phase !== 'play' || S.paused || S.g.winner) return;
+        const G = GAMES[S.gameId];
+        if (!G.simul && from !== S.g.turn) return;
+        if (!G.move(S.g, from, a)) return;
+        break;
+      }
+      case 'rtEnd':
+        if (S.phase !== 'play' || !GAMES[S.gameId].rt || S.g.winner || from !== 'h') return;
+        S.g.winner = ['h', 'g', 'draw'].includes(a.w) ? a.w : 'draw'; break;
       case 'go':
-        if (S.paused) return;
-        if (S.phase === 'set') {
-          if (!S.matchedLvls.includes(S.lvl)) { S.matchedLvls.push(S.lvl); dealCard('match'); S.phase = 'match'; }
-          else nextRound();
-        } else if (S.phase === 'match' && c.revealed) nextRound();
-        else if (S.phase === 'round' && c.type === 'wyr' && c.picks.h != null && c.picks.g != null) nextRound();
-        else return;
+        if (S.phase === 'play' && S.g.winner) { endGame(); break; }
+        return;
+      case 'maxdare': {
+        if (S.phase !== 'result' || !F || F.tie || from !== F.by || F.chosen) return;
+        const kind = a.val === 'pic' ? 'pic' : 'act';
+        if (kind === 'pic' && nos().has('photos')) return;
+        const [c] = dealForfeit(F.for, S.cap, 1, kind === 'pic' ? isPic : isAct);
+        if (!c) return;
+        c.t = (kind === 'pic' ? '📸 MAX-HEAT TASK: ' : '🔥 MAX-HEAT DARE: ') + c.t;
+        F.chosen = c; F.kind = kind; F.choices = null; S.phase = 'forfeit'; break;
+      }
+      case 'mercy':
+        if (S.phase !== 'result' || !F || F.tie || from !== F.for || F.chosen || F.dbl || F.hat || !S.players[from].mercy) return;
+        S.players[from].mercy = 0; S.notice = `🛡️ ${nm(from)} used the Mercy shield — no forfeit this time.`; S.forfeit = null;
+        if (S.lvl >= S.cap) S.phase = 'menu'; else { S.phase = 'stakes'; S.stakes = { h: null, g: null }; }
         break;
-      case 'vote':
-        if (S.phase !== 'match' || c.revealed || !['y', 'm', 'n'].includes(a.val) || !(a.i in c.items)) return;
-        c.votes[from][a.i] = a.val;
-        if (c.items.every((_, i) => c.votes.h[i] && c.votes.g[i])) {
-          c.revealed = true;
-          // A match = both said yes. Maybe and no stay private.
-          c.hits = c.items.filter((t, i) => c.votes.h[i] === 'y' && c.votes.g[i] === 'y');
-          S.score += c.hits.length * 3;
-          c.hits.forEach(t => { if (!S.matches.includes(t)) S.matches.push(t); });
-          c.votes = { h: {}, g: {} }; // never keep the raw ballots
+      case 'double':
+        if (S.phase !== 'result' || !F || F.tie || from !== F.for || F.chosen || F.dbl) return;
+        S.phase = 'dice'; S.dd = { h: null, g: null, rolls: 0 }; S.notice = ''; break;
+      case 'roll':
+        if (S.phase !== 'dice' || S.dd[from] != null) return;
+        S.dd[from] = 1 + rnd(6);
+        if (S.dd.h != null && S.dd.g != null) {
+          const L = F.for, Wn = F.by;
+          if (S.dd[L] === S.dd[Wn]) { S.notice = `Both rolled ${S.dd.h} — roll again!`; S.dd = { h: null, g: null, rolls: S.dd.rolls + 1 }; break; }
+          if (S.dd[L] > S.dd[Wn]) {
+            S.notice = `🎲 ${nm(L)} rolled ${S.dd[L]} vs ${S.dd[Wn]} — escaped the forfeit! 😅`;
+            S.forfeit = null; S.dd = null;
+            if (S.lvl >= S.cap) S.phase = 'menu'; else { S.phase = 'stakes'; S.stakes = { h: null, g: null }; }
+          } else {
+            const lv = Math.min(S.cap, S.lvl + 2);
+            S.notice = `🎲 ${nm(L)} rolled ${S.dd[L]} vs ${S.dd[Wn]} — DOUBLE! Forfeits jump to ${LEVELS[lv].name} ${LEVELS[lv].emoji} and timers double.`;
+            F.dbl = true; F.lv = lv; F.choices = dealForfeit(L, lv).map(c => ({ ...c, t: '⚡ DOUBLE: ' + c.t, sec: c.sec ? c.sec * 2 : 0 }));
+            S.dd = null; S.phase = 'result';
+          }
         }
-        break;
-      case 'pick':
-        if (S.phase !== 'round' || !c || c.type !== 'wyr' || c.picks[from] != null) return;
-        c.picks[from] = a.val ? 1 : 0;
-        if (c.picks.h != null && c.picks.g != null && c.picks.h === c.picks.g) S.score += 2;
         break;
       case 'choose':
-        if (!c || c.type !== 'send' || from !== c.turn || c.chosen || !c.choices[a.i | 0]) return;
-        c.chosen = c.choices[a.i | 0]; c.choices = null; break;
+        if (S.phase !== 'result' || !F || F.tie || from !== F.by || F.chosen || !F.choices[a.i | 0]) return;
+        F.chosen = F.choices[a.i | 0]; F.choices = null; S.phase = 'forfeit'; break;
       case 'timer': {
-        const sec = c && (c.sec || (c.chosen && c.chosen.sec));
-        if (!sec || S.timer || S.paused) return;
-        S.timer = { end: Date.now() + 1000 * sec, sec }; break;
+        const c = F && F.chosen; if (!c || S.timer || S.paused) return;
+        S.timer = { end: Date.now() + 1000 * c.sec, sec: c.sec }; break;
       }
-      case 'done':
-        if (S.paused || S.phase !== 'round' || c.type === 'wyr' || (c.type === 'send' && !c.chosen)) return;
-        S.score += c.type === 'truth' ? 1 : 2; nextRound(); break;
-      case 'pass':
-        if (S.phase !== 'round' || !c || c.type === 'wyr' || from !== doer) return;
-        if (c.type === 'send' && c.chosen) { c.chosen = null; c.choices = pick('send' + S.lvl, DECK.send[S.lvl], 3).map(x => ({ t: fill(x.t, c.turn), sec: secs(x.sec, S.lvl) })); S.timer = null; S.notice = 'Card swapped ✨'; break; }
-        dealCard(c.type); S.notice = 'Card swapped ✨'; break;
-      case 'heat':
-        if (S.phase !== 'heat' || S.heat[from] != null) return;
-        S.heat[from] = a.val === 'up' ? 'up' : 'stay';
-        if (S.heat.h && S.heat.g) {
-          const up = S.heat.h === 'up' && S.heat.g === 'up';
-          if (up) S.lvl = Math.min(S.cap, S.lvl + 1);
-          startSet(up ? 'up' : 'stay');
-        }
-        break;
-      case 'pause':
-        if (S.paused) return;
-        S.paused = true;
-        if (S.timer) { S.pausedLeft = Math.max(0, S.timer.end - Date.now()); }
-        break;
-      case 'resume':
-        if (!S.paused) return;
-        S.paused = false;
-        if (S.timer) S.timer.end = Date.now() + S.pausedLeft;
-        break;
       case 'swap':
         S.paused = false;
-        if (S.phase === 'round' && c && c.type !== 'wyr') { dealCard(c.type); S.notice = 'Card swapped ✨'; }
-        else if (S.phase === 'round' && c) dealCard('wyr');
-        else if (S.phase === 'match' && !c.revealed) dealCard('match');
+        if (!F || (S.phase !== 'forfeit' && S.phase !== 'result')) break;
+        if (F.tie) F.chosen = tieCard(S.lvl);
+        else if (S.phase === 'forfeit') F.chosen = redeal(F);
+        S.timer = null; break;
+      case 'done':
+        if (S.phase === 'forfeit' || (S.phase === 'result' && F && F.tie)) {
+          S.timer = null; S.notice = '';
+          Object.values(S.players).forEach(pl => { if (pl.mercyNext) { pl.mercy = 1; pl.mercyNext = 0; } });
+          if (F.chosen && F.chosen.r) { S.rules = S.rules || []; S.rules.push({ t: F.chosen.r, night: !!F.chosen.night, at: S.played, until: S.played + (F.chosen.n || 1) }); }
+          if (S.lvl >= S.cap) { S.phase = 'menu'; S.forfeit = null; }
+          else { S.phase = 'stakes'; S.stakes = { h: null, g: null }; S.forfeit = null; }
+        } else return;
         break;
+      case 'stake':
+        if (S.phase !== 'stakes' || S.stakes[from]) return;
+        S.stakes[from] = a.val === 'up' ? 'up' : 'stay';
+        if (S.stakes.h && S.stakes.g) {
+          const up = S.stakes.h === 'up' && S.stakes.g === 'up';
+          if (up) S.lvl = Math.min(S.cap, S.lvl + 1);
+          S.notice = up ? `Stakes raised to ${LEVELS[S.lvl].name} ${LEVELS[S.lvl].emoji}` : `Stakes stay at ${LEVELS[S.lvl].name}`;
+          S.phase = 'menu'; S.stakes = null;
+        }
+        break;
+      case 'pause': if (S.paused) return; S.paused = true; if (S.timer) S.pausedLeft = Math.max(0, S.timer.end - Date.now()); break;
+      case 'resume': if (!S.paused) return; S.paused = false; if (S.timer) S.timer.end = Date.now() + S.pausedLeft; break;
       case 'cool':
-        S.paused = false;
-        if (S.lvl === 0) break;
-        S.lvl--;
-        if (S.phase === 'heat') startSet('cool');
-        else if (S.phase === 'set') S.splash = 'cool';
-        else if (S.phase === 'match' && c && !c.revealed) dealCard('match');
-        else if (S.phase === 'round' && c) dealCard(c.type);
-        S.notice = 'Cooling down a notch 🧊';
+        S.paused = false; if (S.lvl === 0) break; S.lvl--; S.notice = 'Stakes lowered a notch 🧊';
+        if (F && !F.tie && S.phase === 'result') F.choices = dealForfeit(F.for);
+        else if (F && S.phase === 'forfeit' && !F.tie) { F.lv = F.lv != null ? Math.min(F.lv, S.lvl) : null; F.chosen = redeal(F); }
+        else if (F && F.tie) F.chosen = tieCard(S.lvl);
+        S.timer = null;
+        if (S.phase === 'stakes') { S.phase = 'menu'; S.stakes = null; }
         break;
-      case 'cuddle': S.paused = false; S.cuddled = true; S.finale = DECK.cuddle; finish(); break;
-      case 'more':
-        if (S.phase !== 'final') return;
-        S.sets++; S.set = S.sets - 1; S.cuddled = false; S.finale = null; startSet('more'); break;
-      case 'again': {
-        if (S.phase !== 'final') return;
-        const keep = S.players, len = S.len, tok = S.guestTok;
-        S = freshState(len); S.players = keep; S.guestTok = tok;
-        Object.values(S.players).forEach(p => { p.ready = false; });
-        S.phase = 'setup'; lastHolder = null; break;
-      }
+      case 'cuddle': S.paused = false; S.cuddled = true; S.phase = 'final'; S.forfeit = null; S.timer = null; break;
+      case 'finish': if (S.phase !== 'menu') return; S.phase = 'final'; break;
+      case 'menu': if (S.phase !== 'final') return; S.phase = 'menu'; S.cuddled = false; break;
       default: return;
     }
     S.v++;
     commit();
   }
 
-  // What the guest's phone may see: none of the host's private choices.
   function viewForGuest() {
     const s = clone(S);
-    s.guestTok = null; s.cap = null;
+    s.guestTok = null; s.cap = null; s.used = {};
     s.players.h.ceil = null; s.players.h.nos = [];
-    s.used = {};
-    const c = s.card;
-    if (c && c.type === 'match' && !c.revealed) c.votes.h = {};
-    if (c && c.type === 'wyr' && (c.picks.h == null || c.picks.g == null)) c.picks.h = null;
-    if (c && c.type === 'send' && !c.chosen && c.turn === 'h') c.choices = null;
-    if (s.heat && !(s.heat.h && s.heat.g)) s.heat.h = null;
+    if (s.g && GAMES[s.gameId] && GAMES[s.gameId].view) GAMES[s.gameId].view(s.g, 'g');
+    if (s.g && s.gameId === 'rps' && !(s.g.p.h && s.g.p.g)) s.g.p.h = s.g.p.h ? 'x' : null;
+    if (s.forfeit && s.forfeit.by === 'h' && !s.forfeit.chosen) s.forfeit.choices = null;
+    if (s.stakes && !(s.stakes.h && s.stakes.g)) s.stakes.h = null;
     return s;
   }
   function pushState() { if (bus && bus.isHost) bus.send('state', { s: viewForGuest(), now: Date.now() }); }
-
-  function commit() {
-    if (mode === 'duo' && bus && bus.isHost) { save('sb-state', S); pushState(); }
-    if (mode === 'solo') save('sb-solo', S);
-    render();
-  }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
-
+  function commit() {
+    if (mode === 'duo' && bus && bus.isHost) { save('hm-state', S); pushState(); }
+    if (mode === 'solo') save('hm-solo', S);
+    render();
+  }
   function doAct(a) {
     if (S) a.sv = S.v;
     if (mode === 'solo') return act(a.as || soloWho(), a);
@@ -236,305 +449,292 @@
     if (!bus.send('act', a)) flash('Reconnecting — try again in a sec');
   }
 
-  // ---------- solo (pass and play) ----------
+  // ================= SOLO =================
   function soloWho() {
     if (!S) return 'h';
-    const c = S.card;
     if (S.phase === 'setup') return !S.players.h.ready ? 'h' : 'g';
-    if (S.phase === 'match' && c && !c.revealed) return Object.keys(c.votes.h).length < c.items.length ? 'h' : 'g';
-    if (S.phase === 'round' && c && c.type === 'wyr') return c.picks.h == null ? 'h' : 'g';
-    if (S.phase === 'heat') return S.heat.h == null ? 'h' : 'g';
-    if (S.phase === 'round' && c) return c.type === 'send' && c.chosen ? other(c.turn) : c.turn;
-    return S.turn;
+    if (S.phase === 'stakes') return S.stakes.h == null ? 'h' : 'g';
+    if (S.phase === 'menu') return S.chooser;
+    if (S.phase === 'dice') return S.dd.h == null ? 'h' : 'g';
+    if (S.phase === 'result' && S.forfeit && !S.forfeit.tie) return S.forfeit.by;
+    if (S.phase === 'forfeit' && S.forfeit && !S.forfeit.tie) return S.forfeit.for;
+    if (S.phase === 'play' && S.g) {
+      if (S.gameId === 'rps') return S.g.p.h == null ? 'h' : 'g';
+      if (S.gameId === 'quiz') return S.g.reveal || S.g.ans == null ? S.g.subj : other(S.g.subj);
+      return S.g.turn;
+    }
+    return 'h';
   }
   function soloSecret() {
-    const c = S.card;
-    return S.phase === 'setup' || S.phase === 'heat' ||
-      (S.phase === 'match' && c && !c.revealed) ||
-      (S.phase === 'round' && c && ((c.type === 'wyr' && (c.picks.h == null || c.picks.g == null)) || (c.type === 'send' && !c.chosen)));
+    return S.phase === 'setup' || S.phase === 'stakes' ||
+      (S.phase === 'result' && S.forfeit && !S.forfeit.tie && !S.forfeit.chosen) ||
+      (S.phase === 'play' && (S.gameId === 'rps' || S.gameId === 'ship' || (S.gameId === 'quiz' && !S.g.reveal)) && !S.g.winner);
   }
 
-  // ---------- rendering ----------
-  const inGame = () => S && ['set', 'match', 'round', 'heat'].includes(S.phase);
+  // ================= RENDER =================
+  const inGame = () => S && ['menu', 'play', 'result', 'forfeit', 'stakes', 'dice'].includes(S.phase);
   function shell(inner, cls) {
     document.body.dataset.heat = S && !['lobby', 'setup'].includes(S.phase) ? LEVELS[S.lvl].hue : 'mild';
-    const meter = inGame() ? `<div class="meter">${LEVELS.map((x, i) => `<span class="${i <= S.lvl ? 'on' : ''}">${x.emoji}</span>`).join('')}<b>${S.score} pts</b></div>` : '';
-    const foot = inGame() ? `<footer><button class="pausebtn" data-a="pause">🕊️ Pause</button></footer>` : '';
-    $app.innerHTML = `<header>${meter}</header><main class="${cls || ''}">${inner}</main>${foot}${S && S.paused ? pauseOverlay() : ''}`;
+    const rules = inGame() && S.rules && S.rules.length ? `<div class="rules">${S.rules.map(r => `<span>${esc(r.t)}${r.night ? ' · all night' : ' · ' + ((r.until || r.at + 1) - S.played > 1 ? ((r.until || r.at + 1) - S.played) + ' games' : 'this game')}</span>`).join('')}</div>` : '';
+    const top = inGame() ? `<div class="meter"><span class="on">${LEVELS[S.lvl].emoji}</span><b>${esc(LEVELS[S.lvl].name)} stakes</b><b>· ${esc(nm('h'))} ${S.players.h.wins}–${S.players.g.wins} ${esc(nm('g'))}</b></div>` : '';
+    const foot = inGame() && S.phase !== 'menu' ? `<footer><button class="pausebtn" data-a="pause">🕊️ Pause</button></footer>` : '';
+    $app.innerHTML = `<header>${top}${rules}</header><main class="${cls || ''}">${inner}</main>${foot}<div id="ovl">${S && S.paused ? pauseOverlay() : ''}</div>`;
     tick();
   }
   function pauseOverlay() {
-    return `<div class="overlay"><div class="sheet">
-      <h2>Paused 🕊️</h2><p class="muted">No explanation needed. Pick what feels right.</p>
+    return `<div class="overlay"><div class="sheet"><h2>Paused 🕊️</h2><p class="muted">No explanation needed.</p>
       <button class="btn" data-a="resume">Resume</button>
-      <button class="btn ghost" data-a="swap">Swap this card</button>
-      ${S.lvl > 0 ? `<button class="btn ghost" data-a="cool">Cool down a level</button>` : ''}
+      ${S.forfeit && (S.phase === 'forfeit' || S.forfeit.tie) ? `<button class="btn ghost" data-a="swap">Swap this forfeit</button>` : ''}
+      ${S.lvl > 0 ? `<button class="btn ghost" data-a="cool">Lower the stakes</button>` : ''}
       <button class="btn ghost" data-a="cuddle">End with a cuddle</button></div></div>`;
   }
-
+  let rt = null;
+  function rtLive() { return S && S.phase === 'play' && S.g && GAMES[S.gameId] && GAMES[S.gameId].rt && !S.g.winner; }
   function render() {
     document.body.classList.toggle('offline', mode === 'duo' && !!S && S.phase !== 'lobby' && !(bus && bus.open));
+    if (rt && !(rtLive() && rt.gid === S.g.id)) { try { rt.destroy(); } catch (e) {} rt = null; }
+    document.body.classList.toggle('rtmode', !!rt);
+    if (rt) { const o = document.getElementById('ovl'); if (o) o.innerHTML = S.paused ? pauseOverlay() : ''; return; }
     if (!S) return landing();
     if (mode === 'solo') {
       me = soloWho();
+      if (soloPeek && soloPeek.v === S.v) { me = soloPeek.me; return play(true); }
+      soloPeek = null;
       if (!soloSecret()) lastHolder = null;
       else if (lastHolder !== me) return handoff(me);
     }
-    ({ lobby, setup, set: setScreen, match, round, heat, final }[S.phase] || (() => shell('<p>…</p>')))();
+    ({ lobby, setup, menu, play, result, forfeit: result, stakes, final, dice }[S.phase] || (() => shell('…')))();
   }
   function handoff(who) {
-    shell(`<div class="center"><div class="big">🙈</div><h2>Hand the phone to ${esc(nm(who))}</h2>
-      <p class="muted">This part is secret — no peeking.</p>
+    shell(`<div class="center"><div class="big">🙈</div><h2>Hand the phone to ${esc(nm(who))}</h2><p class="muted">Secret move — no peeking.</p>
       <button class="btn" data-local="holder" data-who="${who}">I’m ${esc(nm(who))} — show me</button></div>`);
   }
-
   function landing() {
-    document.body.dataset.heat = 'mild';
-    const resumeDuo = !joinCode && load('sb-state'), resumeSolo = !joinCode && load('sb-solo');
-    $app.innerHTML = `<main class="center landing">
-      <div class="logo">🕯️</div><h1>Slow Burn</h1>
-      <p class="tag">A game for two that gets hotter every round.</p>
-      ${joinCode ? `<p class="invite">You’ve been invited to play 💌</p>` : ''}
+    document.body.dataset.heat = 'flirty';
+    const rd = !joinCode && load('hm-state'), rs = !joinCode && load('hm-solo');
+    $app.innerHTML = `<main class="center landing"><div class="logo">🎲</div><h1>Hot Moves</h1>
+      <p class="tag">26 two-player games. Explicit stakes. All night long.</p>
+      ${joinCode ? `<p class="invite">You’ve been challenged 😏</p>` : ''}
       <label class="check"><input type="checkbox" id="adult"> <span>We’re both 18+ and playing by mutual choice.</span></label>
-      ${joinCode
-        ? `<button class="btn" data-local="join">Join the game</button>`
-        : `<button class="btn" data-local="host">Start · two phones</button>
-           <button class="btn ghost" data-local="solo">Play on one phone</button>
-           ${resumeDuo && resumeDuo.phase !== 'lobby' ? `<button class="btn link" data-local="resumeDuo">Resume our two-phone game</button>` : ''}
-           ${resumeSolo ? `<button class="btn link" data-local="resumeSolo">Resume our one-phone game</button>` : ''}`}
-      <p class="fine">Private by design: no accounts, nothing stored online. Your phones talk directly to each other.</p>
-    </main>`;
+      ${joinCode ? `<button class="btn" data-local="join">Accept the challenge</button>`
+        : `<button class="btn" data-local="host">Start · two phones</button><button class="btn ghost" data-local="solo">Play on one phone</button>
+          ${rd && rd.phase !== 'lobby' ? `<button class="btn link" data-local="resumeDuo">Resume our two-phone game</button>` : ''}
+          ${rs ? `<button class="btn link" data-local="resumeSolo">Resume our one-phone game</button>` : ''}`}
+      ${joinCode ? '' : `<a class="btn link" href="sb/">🕯️ Or play Slow Burn — the truth & dare journey</a>`}
+      <p class="fine">26 games: Wiggle Wars · Lane Rush · Hill Rush · Snake Duel · 2048 Race · Stack Tower · Ludo XXX · 8-Ball · Air Hockey · Night Flight · Quick Draw · Draw & Guess · Charades · Cup Pong · Chess · and more<br>No accounts, nothing stored online.</p></main>`;
   }
-
   function lobby() {
-    if (!bus || !bus.isHost) {
-      return shell(`<div class="center"><div class="spin"></div><h2>Joining…</h2><p class="muted" id="netmsg">${netText()}</p>
-        <div id="fallback" class="${joinTimer === 'late' ? '' : 'hide'}"><p class="muted">Taking a while? Some Wi-Fi networks block phone-to-phone play.</p>
-        <button class="btn ghost" data-local="solo2">Play on one phone instead</button></div></div>`);
-    }
-    shell(`<div class="center">
-      <h2>Invite your partner</h2>
-      <p class="muted">Send them this link. Keep this screen open — you’ll both jump to setup when they join.</p>
-      <button class="btn" data-local="share">Share link 💌</button>
-      <button class="btn ghost" data-local="copy">Copy link</button>
-      <p class="muted" id="netmsg">${netText()}</p>
-      <p class="lbl">Game length</p>
-      <div class="seg"><button class="chip ${S.len === 2 ? 'sel' : ''}" data-a="len" data-len="2">Quickie · ~15 min</button>
-        <button class="chip ${S.len === 3 ? 'sel' : ''}" data-a="len" data-len="3">Full · ~30 min</button></div>
-    </div>`);
+    if (!bus || !bus.isHost) return shell(`<div class="center"><div class="spin"></div><h2>Joining…</h2><p class="muted" id="netmsg">${netText()}</p>
+      <div class="${joinTimer === 'late' ? '' : 'hide'}"><p class="muted">Taking a while? Some Wi-Fi blocks phone-to-phone play.</p><button class="btn ghost" data-local="solo2">Play on one phone instead</button></div></div>`);
+    shell(`<div class="center"><h2>Challenge your partner</h2><p class="muted">Send the link and keep this screen open.</p>
+      <button class="btn" data-local="share">Share link 💌</button><button class="btn ghost" data-local="copy">Copy link</button>
+      <p class="muted" id="netmsg">${netText()}</p></div>`);
   }
-
   function setup() {
     const P = S.players[me];
-    if (P.ready) return shell(`<div class="center"><div class="big">✅</div><h2>You’re ready</h2><p class="muted">Waiting for ${esc(S.players[other(me)].name || 'your partner')} to finish their private setup…</p></div>`);
-    shell(`<div class="form">
-      <h2>Your private setup</h2><p class="muted">Only you see this. Your partner never learns what you picked.</p>
+    if (P.ready) return shell(`<div class="center"><div class="big">✅</div><h2>You’re ready</h2><p class="muted">Waiting for ${esc(S.players[other(me)].name || 'your partner')}…</p></div>`);
+    shell(`<div class="form"><h2>Your private setup</h2><p class="muted">Only you see this.</p>
+      <p class="lbl">Who’s playing on this phone?</p>
+      <div class="seg"><button class="chip ${draft.name === 'Ruan' && draft.sex === 'm' ? 'sel' : ''}" data-local="who" data-n="Ruan" data-s="m">♂ Ruan</button><button class="chip ${draft.name === 'Anna' && draft.sex === 'f' ? 'sel' : ''}" data-local="who" data-n="Anna" data-s="f">♀ Anna</button></div>
+      <div class="seg"><button class="chip ${draft.sex === 'm' ? 'sel' : ''}" data-local="sex" data-s="m">He / him</button><button class="chip ${draft.sex === 'f' ? 'sel' : ''}" data-local="sex" data-s="f">She / her</button></div>
+      <p class="fine">Picking him/her unlocks anatomy-specific Hot, Wild & XXX cards.</p>
       <label class="lbl" for="nm">Your name</label><input id="nm" maxlength="20" autocomplete="off" autocapitalize="words" value="${esc(draft.name || '')}" placeholder="Your name">
-      <p class="lbl">How hot can it get tonight?</p>
-      <div class="seg">${[1, 2, 3].map(i => `<button class="chip ${draft.ceil === i ? 'sel' : ''}" data-local="ceil" data-v="${i}">${LEVELS[i].emoji} ${LEVELS[i].name}</button>`).join('')}</div>
-      <p class="lbl">Off the table tonight <span class="muted">(tap to exclude)</span></p>
-      <div class="tags">${TAGS.map(([k, label]) => `<button class="chip ${draft.nos.includes(k) ? 'no' : ''}" data-local="no" data-v="${k}">${draft.nos.includes(k) ? '🚫 ' : ''}${esc(label)}</button>`).join('')}</div>
-      ${mode === 'solo' && me === 'h' ? `<p class="lbl">Game length</p><div class="seg"><button class="chip ${S.len === 2 ? 'sel' : ''}" data-a="len" data-len="2">Quickie</button><button class="chip ${S.len === 3 ? 'sel' : ''}" data-a="len" data-len="3">Full</button></div>` : ''}
+      <p class="lbl">Highest stakes tonight</p>
+      <div class="seg">${LEVELS.map((_, i) => i).map(i => `<button class="chip ${draft.ceil === i ? 'sel' : ''}" data-local="ceil" data-v="${i}">${LEVELS[i].emoji} ${LEVELS[i].name}</button>`).join('')}</div>
+      <p class="lbl">Off the table <span class="muted">(tap to exclude)</span></p>
+      <div class="tags">${TAGS.map(([k, l]) => `<button class="chip ${draft.nos.includes(k) ? 'no' : ''}" data-local="no" data-v="${k}">${draft.nos.includes(k) ? '🚫 ' : ''}${esc(l)}</button>`).join('')}</div>
       <button class="btn" data-local="ready">I’m ready</button>
-      <p class="fine">Heat only goes up when you <b>both</b> secretly vote for it. You can pause, swap any card or cool down at any time.</p>
-    </div>`);
+      <p class="fine">Stakes start Mild and only rise when you both secretly vote for it. Winner picks the loser’s forfeit.</p></div>`);
   }
-
-  function setScreen() {
-    const L = S.lvl;
-    const msg = {
-      new: ['Warm up. Eyes, hands, words.', 'Getting closer. A little teasing.', 'Clothes are optional from here.', 'No holding back.'][L],
-      up: 'You both wanted hotter. 😏', stay: 'Staying right here a little longer.', max: 'This is tonight’s top heat — make it count.', more: 'One more round at this heat.', cool: 'Cooling it down a notch. 🧊',
-    }[S.splash];
-    shell(`<div class="center stagecard"><p class="kicker">${S.splash === 'max' ? 'Max heat reached' : 'Heat level'}</p>
-      <div class="big pulse">${LEVELS[L].emoji}</div><h1>${LEVELS[L].name}</h1><p class="muted">${esc(msg)}</p>
+  function menu() {
+    const mine = mode === 'solo' || me === S.chooser;
+    shell(`<div class="center">${S.wild ? `<div class="card wild"><p class="kicker">🃏 Wild card — both of you</p>${esc(S.wild)}</div>` : ''}${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
+      <h2>${mine ? `${esc(nm(S.chooser))}, pick a game` : `${esc(nm(S.chooser))} is picking a game…`}</h2>
+      ${S.played ? `<p class="muted">Loser of the last game picks.</p>` : ''}
+      <div class="games">${ORDER.concat(Object.keys(GAMES).filter(k => !ORDER.includes(k))).filter(id => GAMES[id]).map(id => { const G = GAMES[id], off = G.duoOnly && mode === 'solo'; return `<button class="gcard ${G.rt ? 'live' : ''}" ${mine && !off ? `data-a="start" data-id="${id}" data-as="${S.chooser}"` : 'disabled'}><span>${G.emoji}</span><b>${esc(G.name)}</b><small>${esc(off ? 'Needs two phones' : G.desc)}</small>${G.rt ? '<em>LIVE</em>' : ''}</button>`; }).join('')}</div>
+      <button class="btn link" data-a="finish">Finish for tonight</button></div>`);
+  }
+  function play(peek) {
+    const G = GAMES[S.gameId], g = S.g;
+    if (G.rt && !g.winner) {
+      shell(`<div class="center rtwrap"><p class="kicker">${G.emoji} ${esc(G.name)}</p><div id="rtmount"></div></div>`);
+      const ctx = {
+        me: mode === 'solo' ? 'h' : me, solo: mode === 'solo', isHost: mode === 'solo' || (bus && bus.isHost), g: clone(g), lvl: S.lvl,
+        send: d => { if (mode === 'duo' && bus) bus.send('rt', Object.assign({ gid: g.id }, d)); },
+        paused: () => !!(S && S.paused),
+        event: t => { bigToast(t); if (mode === 'duo' && bus) bus.send('rt', { gid: g.id, ev: String(t) }); },
+        end: w => { if (mode === 'solo') act('h', { a: 'rtEnd', w }); else if (bus && bus.isHost) act('h', { a: 'rtEnd', w }); },
+      };
+      rt = G.mount(document.getElementById('rtmount'), ctx); rt.gid = g.id; document.body.classList.add('rtmode');
+      return;
+    }
+    const mine = !peek && !g.winner && !S.paused && (G.simul ? true : (mode === 'solo' || me === g.turn));
+    let status;
+    if (g.winner) status = g.winner === 'draw' ? 'It’s a draw!' : `${esc(nm(g.winner))} wins! 🏆`;
+    else if (G.simul) status = 'Pick in secret';
+    else status = mode === 'solo' ? `${esc(nm(g.turn))}’s turn ${G.mark(g.turn)}` : (me === g.turn ? `Your turn ${G.mark(me)}` : `${esc(nm(g.turn))}’s turn…`);
+    shell(`<div class="center"><p class="kicker">${G.emoji} ${esc(G.name)}</p><h2>${status}</h2>${G.rt ? `<div class="big">${g.winner === 'draw' ? '🤝' : '🏆'}</div>` : g.winner ? G.render(g, false).replace(/data-a="mv"/g, 'disabled').replace(/data-swipe="[a-z]+"/g, '') : G.render(g, mine)}
+      ${peek ? `<button class="btn" data-local="peekdone">Seen it — pass the phone</button>` : g.winner ? `<button class="btn" data-a="go">${g.winner === 'draw' ? 'Tie card' : 'Forfeit time 😈'}</button>` : ''}</div>`);
+  }
+  function result() {
+    const F = S.forfeit;
+    const head = S.notice ? `<p class="notice">${esc(S.notice)}</p>` : '';
+    if (F.tie || F.chosen) {
+      const doer = F.tie ? null : F.for;
+      return shell(`<div class="center">${head}<p class="kicker">${LEVELS[S.lvl].emoji} ${F.tie ? 'Tie card' : 'Forfeit'}</p>
+        <h2>${F.tie ? 'Both of you' : `${esc(nm(doer))}, ${esc(nm(F.by))} chose this for you`}</h2>
+        <div class="card">${esc(F.chosen.t)}</div>${timerHtml(F.chosen)}
+        <button class="btn" data-a="done">Done ✓</button>
+        ${!F.tie && (mode === 'solo' || me === doer) ? `<button class="btn link" data-a="swap" data-as="${doer}">Swap forfeit ↻</button>` : ''}</div>`, 'pop');
+    }
+    const mercyBtn = S.players[F.for].mercy && !F.dbl && !F.hat ? `<button class="btn ghost" data-a="mercy" data-as="${F.for}">🛡️ ${esc(nm(F.for))}: use Mercy shield</button>` : '';
+    const dblBtn = mercyBtn + (!F.dbl ? `<button class="btn ghost dbl" data-a="double" data-as="${F.for}">🎲 ${esc(nm(F.for))}: Double or nothing?</button><p class="fine">Dice duel. Win = no forfeit. Lose = hotter forfeit, double time.</p>` : '');
+    if (mode !== 'solo' && me !== F.by) return shell(`<div class="center">${head}<div class="big">😈</div><h2>${esc(nm(F.by))} won</h2><p class="muted">…and is choosing your forfeit. Brace yourself.</p>${dblBtn}</div>`);
+    const maxL = { name: 'max-heat' };
+    shell(`<div class="center">${head}<p class="kicker">You won 🏆${F.dbl ? ' · DOUBLE' : ''}</p><h2>Pick ${esc(nm(F.for))}’s forfeit</h2><p class="muted">They’ll never see the other two.</p>
+      ${F.choices.map((x, i) => `<button class="opt" data-a="choose" data-i="${i}" data-as="${F.by}">${esc(x.t)}</button>`).join('')}
+      <div class="seg"><button class="chip hot" data-a="maxdare" data-val="act" data-as="${F.by}">🔥 Random max-heat dare</button>${nos().has('photos') ? '' : `<button class="chip hot" data-a="maxdare" data-val="pic" data-as="${F.by}">📸 Random max-heat pic/video task</button>`}</div>
+      ${mode === 'solo' ? dblBtn : ''}</div>`, 'pop');
+  }
+  function dice() {
+    const F = S.forfeit, dd = S.dd, D = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+    const mineRolled = dd[me] != null;
+    shell(`<div class="center"><p class="kicker">🎲 Double or nothing</p><h2>${esc(nm(F.for))} vs ${esc(nm(F.by))}</h2>
       ${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
-      <button class="btn" data-a="go">Let’s go</button></div>`, 'pop');
+      <div class="pig"><div><b>${esc(nm('h'))}</b><span class="die sm">${dd.h ? D[dd.h] : '❔'}</span></div><div><b>${esc(nm('g'))}</b><span class="die sm">${dd.g ? D[dd.g] : '❔'}</span></div></div>
+      <p class="muted">${esc(nm(F.for))} needs to roll <b>higher</b> to escape. Lose and it gets hotter & doubled.</p>
+      ${mineRolled ? '<p class="muted">Waiting for the other roll…</p>' : `<button class="btn" data-a="roll" data-as="${me}">Roll 🎲</button>`}</div>`, 'pop');
   }
-
-  function match() {
-    const c = S.card;
-    if (c.revealed) {
-      return shell(`<div class="center"><p class="kicker">Match-up results</p>
-        ${c.hits.length ? `<div class="big">💞</div><h2>It’s a match!</h2><ul class="hits">${c.hits.map(t => `<li>${esc(t)}</li>`).join('')}</ul><p class="muted">Added to your Yes list — it may come back later. 😉</p>`
-          : `<div class="big">✨</div><h2>Nothing lined up this time</h2><p class="muted">That’s what the next one is for.</p>`}
-        <button class="btn" data-a="go">Continue</button></div>`, 'pop');
-    }
-    const mine = c.votes[me];
-    if (c.items.every((_, i) => mine[i])) return shell(`<div class="center"><div class="spin"></div><h2>Votes locked 🔒</h2><p class="muted">Waiting for ${esc(nm(other(me)))}… Only mutual yeses get revealed.</p></div>`);
-    shell(`<div class="form"><p class="kicker">${LEVELS[c.lvl].emoji} Match-up · secret vote</p>
-      <h2>Would you be into…</h2><p class="muted">Only ideas you <b>both</b> say yes to get revealed. Maybes and no’s stay private.</p>
-      ${c.items.map((t, i) => `<div class="vote"><p>${esc(t)}</p><div class="yn">
-        ${[['y', 'Yes 😍'], ['m', 'Maybe'], ['n', 'No']].map(([v, l]) => `<button class="chip ${mine[i] === v ? 'sel' : ''}" data-a="vote" data-i="${i}" data-val="${v}">${l}</button>`).join('')}
-      </div></div>`).join('')}</div>`);
+  function stakes() {
+    const mine = S.stakes[me];
+    if (mine) return shell(`<div class="center"><div class="spin"></div><h2>Vote locked 🔒</h2><p class="muted">Stakes only rise if you both say so.</p></div>`);
+    const nx = LEVELS[Math.min(LEVELS.length - 1, S.lvl + 1)];
+    shell(`<div class="center"><p class="kicker">Secret vote</p><div class="big">🌡️</div><h2>Raise the stakes?</h2>
+      <p class="muted">Next game’s forfeits would be <b>${esc(nx.name)} ${nx.emoji}</b>. If either says stay, you stay — anonymously.</p>
+      <button class="btn" data-a="stake" data-val="up" data-as="${me}">Raise them 🔥</button><button class="btn ghost" data-a="stake" data-val="stay" data-as="${me}">Keep them here</button></div>`);
   }
-
-  function heat() {
-    const mine = S.heat[me];
-    if (mine) return shell(`<div class="center"><div class="spin"></div><h2>Vote locked 🔒</h2><p class="muted">Heat only rises if you both say so. Nobody sees who voted what.</p></div>`);
-    shell(`<div class="center"><p class="kicker">Secret vote</p><div class="big">🌡️</div><h2>Turn up the heat?</h2>
-      <p class="muted">Next up would be <b>${LEVELS[Math.min(3, S.lvl + 1)].name} ${LEVELS[Math.min(3, S.lvl + 1)].emoji}</b>. If either of you says stay, you stay — anonymously.</p>
-      <button class="btn" data-a="heat" data-val="up">Hotter 🔥</button>
-      <button class="btn ghost" data-a="heat" data-val="stay">Stay here a bit 🕯️</button></div>`);
-  }
-
-  function timerHtml(c) {
-    const sec = c.sec || (c.chosen && c.chosen.sec);
-    if (!sec) return '';
-    if (!S.timer) return `<button class="btn ghost" data-a="timer">Start ${sec}s timer ⏱️</button>`;
-    const end = S.paused ? Date.now() + skew + S.pausedLeft : S.timer.end;
-    return `<div class="timer" id="timer" data-end="${end}" data-sec="${S.timer.sec}"><div class="ring"><span id="tleft">${sec}</span></div></div>`;
-  }
-
-  function round() {
-    const c = S.card, t = c.turn;
-    const doer = c.type === 'send' && c.chosen ? other(t) : t;
-    const head = `<p class="kicker">${LEVELS[c.lvl].emoji} ${LABEL[c.type]} · ${S.round} of ${S.plan.length}</p>${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}`;
-    const passBtn = mode === 'solo' || me === doer ? `<button class="btn link" data-a="pass" data-as="${doer}">Swap card ↻</button>` : '';
-    if (c.type === 'wyr') {
-      if (c.picks.h != null && c.picks.g != null) {
-        const same = c.picks.h === c.picks.g;
-        return shell(`<div class="center">${head}<h2>${same ? 'Same choice! +2 🔥' : 'Opposites attract 😏'}</h2>
-          <div class="reveal"><div class="flip"><b>${esc(nm('h'))}</b><span>${esc(c.opts[c.picks.h])}</span></div><div class="flip"><b>${esc(nm('g'))}</b><span>${esc(c.opts[c.picks.g])}</span></div></div>
-          <p class="muted">${same ? 'Great minds… now prove it.' : 'Make your case — the most convincing argument wins a kiss.'}</p><button class="btn" data-a="go">Next</button></div>`, 'pop');
-      }
-      if (c.picks[me] != null) return shell(`<div class="center">${head}<div class="spin"></div><h2>Locked in 🔒</h2><p class="muted">Revealing when ${esc(nm(other(me)))} picks…</p></div>`);
-      return shell(`<div class="center">${head}<h2>Would you rather…</h2>
-        <button class="opt" data-a="pick" data-val="0">${esc(c.opts[0])}</button><p class="or">or</p>
-        <button class="opt" data-a="pick" data-val="1">${esc(c.opts[1])}</button><p class="muted">Secret until you both pick.</p></div>`);
-    }
-    if (c.type === 'send' && !c.chosen) {
-      if (me !== t) return shell(`<div class="center">${head}<div class="big">😈</div><h2>${esc(nm(t))} is picking a dare for you…</h2><p class="muted">Brace yourself.</p></div>`);
-      return shell(`<div class="center">${head}<h2>Pick a dare for ${esc(nm(other(t)))}</h2><p class="muted">They’ll never see the other two.</p>
-        ${c.choices.map((x, i) => `<button class="opt" data-a="choose" data-i="${i}">${esc(x.t)}</button>`).join('')}</div>`);
-    }
-    let title, body;
-    if (c.type === 'truth') { title = `${esc(nm(t))}, tell the truth`; body = esc(c.text); }
-    else if (c.type === 'dare') { title = `${esc(nm(t))}’s dare`; body = esc(c.text); }
-    else if (c.type === 'yes') { title = `${esc(nm(t))} — from your Yes list 💞`; body = esc(c.text); }
-    else if (c.type === 'dice') { title = `${esc(nm(t))} rolled 🎲`; body = `<span class="dice"><i>${esc(c.act)}</i><i>${esc(c.place)}</i><i>${c.sec}s</i></span>${esc(c.text)}`; }
-    else { title = `${esc(nm(doer))}, ${esc(nm(t))} picked this for you`; body = esc(c.chosen.t); }
-    shell(`<div class="center">${head}<h2>${title}</h2><div class="card">${body}</div>${timerHtml(c)}
-      <button class="btn" data-a="done">${c.type === 'truth' ? 'Answered ✓' : 'Done ✓'}</button>${passBtn}</div>`, 'pop');
-  }
-
   function final() {
-    shell(`<div class="center"><p class="kicker">${S.cuddled ? 'Winding down' : 'Game over'}</p><div class="big">${S.cuddled ? '💛' : '🌶️'}</div>
-      <h1>${S.score} points</h1><p class="muted">You reached <b>${LEVELS[S.lvl].name}</b> ${LEVELS[S.lvl].emoji}</p>
-      ${S.finale ? `<div class="card finale"><p class="kicker">${S.cuddled ? 'Last card' : 'Tonight’s wild card 🃏'}</p>${esc(S.finale)}</div>` : ''}
-      ${S.matches.length ? `<h3>Your Yes list</h3><ul class="hits">${S.matches.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      ${S.cuddled ? '' : `<button class="btn" data-a="more">Keep going at this heat</button>`}
-      <button class="btn ghost" data-a="again">Play again</button>
-      <p class="fine">Nothing from tonight is stored anywhere online.</p></div>`, 'pop');
+    const h = S.players.h.wins, g = S.players.g.wins;
+    const champ = h === g ? 'It’s a tie — everybody wins tonight.' : `${esc(nm(h > g ? 'h' : 'g'))} is tonight’s champion 🏆`;
+    shell(`<div class="center"><p class="kicker">${S.cuddled ? 'Winding down' : 'Final score'}</p><div class="big">${S.cuddled ? '💛' : '🏆'}</div>
+      <h1>${esc(nm('h'))} ${h} – ${g} ${esc(nm('g'))}</h1><p class="muted">${champ}</p>
+      ${S.cuddled ? `<div class="card">${esc(DECK.cuddle)}</div>` : `<div class="card"><p class="kicker">Champion’s prize</p>${esc(h === g ? 'You each get to ask for one thing — anything on tonight’s menu.' : `${nm(h > g ? 'g' : 'h')} grants ${nm(h > g ? 'h' : 'g')} one wish for the rest of the night.`)}</div>`}
+      <button class="btn ghost" data-a="menu">Back to the games</button><p class="fine">Nothing is stored online.</p></div>`, 'pop');
   }
-
-  // ---------- timer ----------
-  let tickT = null;
+  function timerHtml(c) {
+    if (!c || !c.sec) return '';
+    if (!S.timer) return `<button class="btn ghost" data-a="timer">Start ${c.sec}s timer ⏱️</button>`;
+    return `<div class="timer" id="timer" data-end="${num(S.timer.end)}" data-sec="${num(S.timer.sec)}"><div class="ring"><span id="tleft">${num(c.sec)}</span></div></div>`;
+  }
+  let tickT = null, actx = null, chimed = null;
   function tick() {
     clearTimeout(tickT);
     const el = document.getElementById('timer'); if (!el) return;
     const sec = +el.dataset.sec;
     const left = S.paused ? Math.ceil(S.pausedLeft / 1000) : Math.max(0, Math.ceil((+el.dataset.end - (Date.now() + skew)) / 1000));
-    document.getElementById('tleft').textContent = left ? left : '⏰';
+    document.getElementById('tleft').textContent = left || '⏰';
     el.style.setProperty('--p', Math.min(360, (1 - left / sec) * 360) + 'deg');
     if (left > 0 && !S.paused) tickT = setTimeout(tick, 250);
-    else if (!left) { el.classList.add('over'); chime(); }
+    else if (!left && S.timer && chimed !== S.timer.end) { chimed = S.timer.end; el.classList.add('over'); chime(); if (S.phase === 'play' && GAMES[S.gameId] && GAMES[S.gameId].onTimeUp) doAct({ a: 'mv', k: 'timeup' }); }
   }
-  let actx = null, chimedFor = null;
   function chime() {
-    if (!S.timer || chimedFor === S.timer.end) return; chimedFor = S.timer.end;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      [660, 880].forEach((f, i) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, actx.currentTime + i * 0.18); g.gain.exponentialRampToValueAtTime(0.2, actx.currentTime + i * 0.18 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + i * 0.18 + 0.5); o.connect(g).connect(actx.destination); o.start(actx.currentTime + i * 0.18); o.stop(actx.currentTime + i * 0.18 + 0.55); });
+      [660, 880].forEach((f, i) => { const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + i * 0.18; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.55); });
     } catch (e) {}
   }
 
-  // ---------- networking ----------
+  // ================= NETWORK =================
   function netText() {
-    return { waiting: 'Waiting for your partner to open the link…', connected: 'Connected 💞', reconnecting: 'Reconnecting…', nohost: 'Looking for the game… keep the other phone open on Slow Burn.', denied: 'This game already has two players.', offline: 'Connecting…' }[net] || 'Connecting…';
+    return { waiting: 'Waiting for your partner to open the link…', connected: 'Connected 💞', reconnecting: 'Reconnecting…', nohost: 'Looking for the game… keep the other phone open on Hot Moves.', denied: 'This game already has two players.' }[net] || 'Connecting…';
   }
   function onStatus(s) {
     net = s;
     const show = (s === 'reconnecting' || s === 'nohost') && S && S.phase !== 'lobby';
-    $banner.textContent = s === 'nohost' ? 'Looking for your partner’s phone… keep both screens on' : 'Reconnecting… keep both screens on';
+    $banner.textContent = 'Reconnecting… keep both screens on';
     $banner.classList.toggle('show', !!show);
     const m = document.getElementById('netmsg'); if (m) m.textContent = netText();
-    if (s === 'denied') { S = { phase: 'lobby', v: 0 }; }
     document.body.classList.toggle('offline', mode === 'duo' && !!S && S.phase !== 'lobby' && s !== 'connected');
     if (s === 'connected' && bus && bus.isHost && S && S.phase === 'lobby') { S.phase = 'setup'; S.v++; commit(); }
-    else if (s === 'connected' && bus && !bus.isHost) { /* wait for state */ }
   }
-  function onHello(d, partnerLive) {
+  function onHello(d, live) {
     const early = S.phase === 'lobby' || S.phase === 'setup';
-    if (!S.guestTok || (d.tok !== S.guestTok && !partnerLive && early)) { S.guestTok = token(); save('sb-state', S); }
+    void early; if (!S.guestTok || (d.tok !== S.guestTok && !live)) { S.guestTok = token(); save('hm-state', S); }
     else if (d.tok !== S.guestTok) return false;
-    setTimeout(() => { if (S.phase === 'lobby') { S.phase = 'setup'; S.v++; save('sb-state', S); } pushState(); render(); }, 50);
+    setTimeout(() => { if (S.phase === 'lobby') { S.phase = 'setup'; S.v++; save('hm-state', S); } pushState(); render(); }, 50);
     return { tok: S.guestTok };
   }
-  // Defensive: normalise state received over the wire before it reaches the templates.
+  // Strip markup characters from every string the partner phone sends (defence in depth; CSP already blocks scripts).
+  function scrub(v, d) {
+    if (d > 8) return null;
+    if (typeof v === 'string') return v.replace(/[<>"`]/g, '');
+    if (Array.isArray(v)) return v.map(x => scrub(x, d + 1));
+    if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = scrub(v[k], d + 1); return o; }
+    return typeof v === 'number' && !Number.isFinite(v) ? 0 : v;
+  }
   function cleanState(s) {
-    const num = v => (Number.isFinite(+v) ? +v : 0);
-    const lv = v => Math.max(0, Math.min(3, num(v) | 0));
-    const PH = ['lobby', 'setup', 'set', 'match', 'round', 'heat', 'final'];
+    s = scrub(s, 0);
+    const PH = ['lobby', 'setup', 'menu', 'play', 'result', 'forfeit', 'stakes', 'final', 'dice'];
     if (!PH.includes(s.phase)) s.phase = 'lobby';
-    ['v', 'score', 'round', 'set', 'sets', 'len'].forEach(k => { s[k] = num(s[k]); });
-    s.lvl = lv(s.lvl);
-    if (!Array.isArray(s.plan)) s.plan = [];
-    if (!Array.isArray(s.matches)) s.matches = [];
-    if (!s.players || !s.players.h || !s.players.g) s.players = { h: {}, g: {} };
+    ['v', 'played', 'pausedLeft'].forEach(k => { s[k] = num(s[k]); });
+    s.lvl = Math.max(0, Math.min(LEVELS.length - 1, num(s.lvl) | 0));
+    if (!Array.isArray(s.rules)) s.rules = [];
+    if (s.gameId && !GAMES[s.gameId]) { s.gameId = null; s.g = null; if (s.phase === 'play') s.phase = 'menu'; }
     if (s.timer) s.timer = { end: num(s.timer.end), sec: num(s.timer.sec) };
-    s.pausedLeft = num(s.pausedLeft);
-    if (s.card) {
-      if (!(s.card.type in LABEL) && s.card.type !== 'match') s.card = null;
-      else { s.card.lvl = lv(s.card.lvl); s.card.sec = num(s.card.sec); if (s.card.chosen) s.card.chosen.sec = num(s.card.chosen.sec); }
-    }
+    if (s.players) ['h', 'g'].forEach(k => { if (s.players[k]) s.players[k].wins = num(s.players[k].wins); });
+    if (s.forfeit && s.forfeit.chosen) s.forfeit.chosen.sec = num(s.forfeit.chosen.sec);
     return s;
   }
   function onMessage(t, d) {
-    if (bus.isHost) { if (t === 'act' && d) act('g', d); return; }
-    if (t === 'welcome' && d && d.tok) localStorage.setItem('sb-tok-' + joinCode, d.tok);
-    if (t === 'state' && d && d.s) {
-      S = cleanState(d.s); skew = (+d.now || Date.now()) - Date.now(); clearTimeout(joinTimer); joinTimer = null;
-      document.body.classList.remove('offline');
-      render();
+    if (t === 'rt' && d) {
+      if (d.ev) { bigToast(String(d.ev)); return; }
+      if (rt && S && S.g && d.gid === S.g.id) { try { rt.onPeer(d); } catch (e) {} }
+      return;
     }
+    if (bus.isHost) { if (t === 'act' && d) act('g', d); return; }
+    if (t === 'welcome' && d && d.tok) localStorage.setItem('hm-tok-' + joinCode, d.tok);
+    if (t === 'state' && d && d.s) { S = cleanState(d.s); skew = (+d.now || Date.now()) - Date.now(); clearTimeout(joinTimer); joinTimer = null; document.body.classList.remove('offline'); render(); }
   }
   function startDuo(asHost, resume) {
     mode = 'duo'; me = asHost ? 'h' : 'g';
     if (asHost) {
-      if (!resume) { localStorage.removeItem('sb-state'); localStorage.removeItem('sb-code'); }
-      S = (resume && load('sb-state')) || freshState(3);
+      if (!resume) { localStorage.removeItem('hm-state'); localStorage.removeItem('hm-code'); }
+      S = (resume && load('hm-state')) || freshState();
     } else {
       S = { phase: 'lobby', v: 0 };
       joinTimer = setTimeout(() => { joinTimer = 'late'; if (S && S.phase === 'lobby') render(); }, 15000);
     }
-    bus = createBus({
-      onMessage, onStatus, onHello,
-      getHello: () => ({ tok: localStorage.getItem('sb-tok-' + joinCode) || '' }),
-      joinCode: asHost ? null : joinCode,
-    });
+    bus = createBus({ onMessage, onStatus, onHello, getHello: () => ({ tok: localStorage.getItem('hm-tok-' + joinCode) || '' }), joinCode: asHost ? null : joinCode });
     render();
   }
 
-  // ---------- input ----------
+  // ================= INPUT =================
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-a],[data-local]'); if (!b || b.disabled) return;
     wake();
     if (actx && actx.state !== 'running') actx.resume().catch(() => {});
     if (b.dataset.local) return local(b.dataset.local, b);
     const a = { a: b.dataset.a };
-    if (b.dataset.i != null) a.i = +b.dataset.i;
-    if (b.dataset.val != null) a.val = /^\d+$/.test(b.dataset.val) ? +b.dataset.val : b.dataset.val;
-    if (b.dataset.len) a.len = +b.dataset.len;
+    ['i'].forEach(k => { if (b.dataset[k] != null) a[k] = +b.dataset[k]; });
+    ['val', 'id', 'l', 'p', 'k'].forEach(k => { if (b.dataset[k] != null) a[k] = b.dataset[k]; });
+    if (b.dataset.flipback) a.flipback = true;
     if (b.dataset.as && mode === 'solo') a.as = b.dataset.as;
+    const peekable = mode === 'solo' && a.a === 'mv' && S && (S.gameId === 'ship' || S.gameId === 'rps');
+    const holder = me, v0 = S && S.v;
     doAct(a);
+    if (peekable && S.v !== v0 && !S.g.winner) { soloPeek = { v: S.v, me: holder }; lastHolder = holder; render(); }
   });
-
+  let swipe = null;
+  document.addEventListener('pointerdown', e => { const f = e.target.closest('[data-swipe]'); if (f) { swipe = { x: e.clientX, y: e.clientY, f }; e.preventDefault(); } });
+  document.addEventListener('pointerup', e => {
+    if (!swipe) return; const r = swipe.f.getBoundingClientRect();
+    const dx = (e.clientX - swipe.x) / r.width, dy = (e.clientY - swipe.y) / r.height; swipe = null;
+    if (dy < -0.05) doAct({ a: 'mv', k: 'throw', dx: Math.round(dx * 1000) / 1000, dy: Math.round(dy * 1000) / 1000 });
+  });
+  document.addEventListener('input', e => { if (e.target.id === 'nm') draft.name = e.target.value; });
   function local(L, b) {
     const adult = document.getElementById('adult');
-    if (['host', 'join', 'solo'].includes(L) && adult && !adult.checked) {
-      const lab = adult.closest('label'); lab.classList.add('shake'); setTimeout(() => lab.classList.remove('shake'), 500); return;
-    }
+    if (['host', 'join', 'solo'].includes(L) && adult && !adult.checked) { const lab = adult.closest('label'); lab.classList.add('shake'); setTimeout(() => lab.classList.remove('shake'), 500); return; }
     try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
     switch (L) {
       case 'host': return startDuo(true, false);
@@ -542,49 +742,34 @@
       case 'join': return startDuo(false);
       case 'solo': case 'solo2':
         if (bus) { bus.close(); bus = null; }
-        mode = 'solo'; S = freshState(3); S.phase = 'setup'; lastHolder = null; localStorage.removeItem('sb-solo');
+        mode = 'solo'; S = freshState(); S.phase = 'setup'; lastHolder = null; localStorage.removeItem('hm-solo');
         if (L === 'solo2') history.replaceState(null, '', location.pathname);
         return render();
-      case 'resumeSolo': mode = 'solo'; S = load('sb-solo'); lastHolder = null; return render();
+      case 'resumeSolo': mode = 'solo'; S = load('hm-solo'); lastHolder = null; return render();
       case 'holder': lastHolder = b.dataset.who; return render();
-      case 'share':
-        if (navigator.share) navigator.share({ title: 'Slow Burn', text: 'Play with me tonight? 😏', url: bus.inviteUrl }).catch(() => {});
-        else copy(bus.inviteUrl);
-        return;
+      case 'peekdone': soloPeek = null; lastHolder = null; return render();
+      case 'share': if (navigator.share) navigator.share({ title: 'Hot Moves', text: 'I challenge you 😏', url: bus.inviteUrl }).catch(() => {}); else copy(bus.inviteUrl); return;
       case 'copy': return copy(bus.inviteUrl);
-      case 'ceil': draft.ceil = +b.dataset.v; draft.name = (document.getElementById('nm') || {}).value; return render();
-      case 'no': {
-        const v = b.dataset.v; draft.name = (document.getElementById('nm') || {}).value;
-        draft.nos = draft.nos.includes(v) ? draft.nos.filter(x => x !== v) : draft.nos.concat(v); return render();
-      }
+      case 'ceil': draft.ceil = +b.dataset.v; return render();
+      case 'who': draft.name = b.dataset.n; draft.sex = b.dataset.s; return render();
+      case 'sex': draft.sex = b.dataset.s; return render();
+      case 'no': { const v = b.dataset.v; draft.nos = draft.nos.includes(v) ? draft.nos.filter(x => x !== v) : draft.nos.concat(v); return render(); }
       case 'ready': {
         const el = document.getElementById('nm'); const name = (el.value || '').trim();
         if (!name) { el.focus(); flash('Add your name first'); return; }
-        doAct({ a: 'setup', name, ceil: draft.ceil, nos: draft.nos, as: me });
-        draft = { ceil: 3, nos: [] };
-        return;
+        doAct({ a: 'setup', name, sex: draft.sex, ceil: draft.ceil, nos: draft.nos, as: me }); draft = { ceil: 2, nos: [] }; return;
       }
     }
   }
-  document.addEventListener('input', e => { if (e.target.id === 'nm') draft.name = e.target.value; });
-  function copy(t) {
-    if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => flash('Link copied 📋'), () => prompt('Copy this link', t));
-    else prompt('Copy this link', t);
-  }
+  function copy(t) { if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => flash('Link copied 📋'), () => prompt('Copy this link', t)); else prompt('Copy this link', t); }
+  function bigToast(t) { document.querySelectorAll('.bigtoast').forEach(x => x.remove()); const f = document.createElement('div'); f.className = 'bigtoast'; f.textContent = t; document.body.appendChild(f); setTimeout(() => f.remove(), 3200); }
   function flash(t) { const f = document.createElement('div'); f.className = 'toast'; f.textContent = t; document.body.appendChild(f); setTimeout(() => f.remove(), 2200); }
-
-  // ---------- screen awake + privacy cover ----------
   let lock = null;
-  async function wake() {
-    try { if ('wakeLock' in navigator && !lock && document.visibilityState === 'visible') { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (e) {}
-  }
-  document.addEventListener('visibilitychange', () => {
-    document.body.classList.toggle('covered', document.visibilityState !== 'visible');
-    if (document.visibilityState === 'visible') { wake(); tick(); }
-  });
+  async function wake() { try { if ('wakeLock' in navigator && !lock && document.visibilityState === 'visible') { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (e) {} }
+  document.addEventListener('visibilitychange', () => { document.body.classList.toggle('covered', document.visibilityState !== 'visible'); if (document.visibilityState === 'visible') { wake(); tick(); } });
   window.addEventListener('pagehide', () => document.body.classList.add('covered'));
   window.addEventListener('pageshow', () => document.body.classList.remove('covered'));
 
-  window.__sb = { get S() { return S; }, get me() { return me; } }; // debug hook for testing
+  window.__hm = { get S() { return S; }, get me() { return me; }, GAMES, doAct: x => doAct(x), render: () => render(), deal: (k, L) => dealForfeit(k, L), get rt() { return rt; } }; // test hooks
   render();
 })();

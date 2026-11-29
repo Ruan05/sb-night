@@ -4,11 +4,11 @@ window.createBus = function ({ onMessage, onStatus, onHello, getHello, joinCode 
   const isHost = !joinCode;
   let code = joinCode;
   if (isHost) {
-    code = localStorage.getItem('sb-code');
+    code = localStorage.getItem('hm-code');
     if (!code) {
       const b = new Uint8Array(8); crypto.getRandomValues(b);
-      code = 'sb-' + Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
-      localStorage.setItem('sb-code', code);
+      code = 'hm-' + Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('hm-code', code);
     }
   }
   let peer, conn, lastSeen = 0, backoff = 500, timer, dead = false;
