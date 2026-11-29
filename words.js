@@ -151,7 +151,7 @@ younger zealous`
   const BONUS = ('romance kissing teasing candles forever darling holding hugging flowers partner tempted snuggle squeeze sensual longing embrace smitten sweetie whisper twinkle giggled cuddled tickled sparkle delight morning kitchen sunshine rainbow').split(' ');
   // Spicy Wordle word tiers (both exactly 5 letters).
   const WORD5 = ('about alert alien alive alone along angel angry ankle apple apron arrow atlas bacon badge bagel baker basil basin batch beach beard beast being belly below bench berry birch birth black blade blame blank blast blaze blend bliss bloom board boast bonus boost brave bread break bribe brick bride brief brisk broad broke brook broom brown brush build cabin cable camel canal canoe cargo carol cause cedar chain chair chalk champ chant chaos cheap cheat check cheek cheer chess chest chick chief child chili chime choir chord chunk cider civil claim clamp class clean clear clerk cliff climb cloak clock clone close cloth cloud coach coast cobra cocoa color comic condo coral could count cover crank crash crazy cream creek crime crisp cross crowd crown crush crust daily dairy daisy dance delta demon denim depth diary digit diner dirty disco ditch dizzy donut doubt dough dozen draft drain drama dream dress drift drink drive drone dwarf dying eager eagle early earth elbow elder elite ember empty enemy enjoy enter entry equal error essay event every exact faint fairy faith fancy fatal favor feast fever fiber field fiery fifth fifty fight final finch first flame fleet flesh flock flood floor flour flush flute forge forty forum frame freak fresh front frost fruit fudge funny gauge genre ghost giant glass gleam glide globe gloom glory glove grace grand grant grape grass gravy great green grief grill group guard guess guest guide habit happy harsh hasty hatch hazel heart heavy hedge hello heron hinge hippo hobby hoist horse hotel hound house human humid humor hurry husky icing ideal idiom igloo image index inner input irony issue ivory jelly jerky jetty jewel joint judge juice jumbo kayak khaki kitty knife knock known koala label labor lance large larva lasso latch latte laugh layer learn leash leave ledge legal lemon level light lilac limit linen liter llama lobby local lodge logic loser lucky lunar lunch lyric magic maize major mango mania maple march marsh match maybe mayor medal media melon mercy merry metal meter metro midst might milky mimic minor minus model modem moist money month moose motel motif motor motto mound mount mouth movie muddy mummy mural music naval nerve never niche niece nifty night ninja ninth noble noisy novel nudge oasis ocean offer olive omega onion opera orbit order other otter ounce outer owner ozone paint panda panel panic paper parka party pasta patch patio pause peace peach pearl pedal penny perch peril petty phase phone photo piano picky piece pitch pivot pixel pixie pizza place plaid plain plane plank plant plate plaza plead plush poker polar porch pouch pound power prank press price pride prime print prior probe prone proof proud prove proxy prune queen query quick quiet quill quilt quirk quite quota quote radar radio rainy raise rally ranch range rapid ratio raven razor reach react ready realm rebel reign relax relay reply retro rhyme ridge right rinse roast robin robot rocky rodeo rogue roman rough round route royal rugby ruler rumor rural rusty saint salad salsa salty sandy sauce sauna scale scarf scary scene scent scone scoop scope score scout scrap screw scrub sedan seize sense setup seven sewer shack shade shaft shake shaky shale shall shape share shark sharp shave sheep sheet shelf shell shine shiny shirt shock shore short shout showy siege sight silky silly since siren sixty skate skill skirt slate sleek sleep slice slick slide slime slope small smart smash smell smile smirk smoke snack snail snake snowy soapy sober solar solid solve sorry sound south space spare spark speak spear speed spell spend sport spout spray squad stack staff stage stake stale stalk stall stamp stand stare stark start state steam steel steep steer stern stick still sting stock stone stood stool store stork storm story stove strap straw strip strut study stump stunt style sugar suite sunny super surge swamp sweat sweet swell swift swing swirl swoop sword syrup table taboo taunt tawny teach tempo tenet tenor tense tenth tepid theft theme there these thick thief thing think third thorn those three throw thump tidal tiger tight timer timid tipsy toast today token topic torch total totem tough towel tower toxic track trade trail train trait trash treat trend tribe trick troll troop trout truck truly trunk trust truth tulip tunic turbo tutor twice twine twirl twist ultra uncle unity until upset urban usual vague valid valor value vapor vault venue verse vigor villa vinyl viral virus visit vista vital vivid vocal vodka vogue voice waltz waste watch water weary weave weigh weird whale wheat wheel where which while whine whirl whisk white whole width wimpy windy witty woman world worse worst worth would wrath wreck write wrong yacht yearn yeast yield young yours yummy zebra zesty').split(' ');
-  const SPICY5 = 'tease flirt blush charm adore crave spicy honey saucy touch kissy lusty fling winks'.split(' ');
+  const SPICY5 = 'tease flirt blush charm adore crave spicy honey saucy touch kissy lusty fling winks kinky naked strip thigh grind'.split(' ');
 
   const DICT = new Set(BLOB);
   for (const w of NAUGHTY) DICT.add(w);
@@ -161,6 +161,7 @@ younger zealous`
   // ======================= scoped styles =======================
   const CSS = `
 .wd{position:relative;background:#121213;border-radius:14px;padding:14px 10px 16px;box-shadow:0 10px 30px -10px #000;max-width:440px;margin:0 auto;width:100%;display:flex;flex-direction:column;gap:12px;touch-action:manipulation}
+.wd-clue{text-align:center;font:600 13px/1.35 -apple-system,system-ui;color:#f4d06f;background:rgba(244,208,111,.08);border:1px solid rgba(244,208,111,.35);border-radius:8px;padding:7px 10px;margin:0}
 .wd-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;width:100%;max-width:320px;margin:0 auto}
 .wd-t{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:2px solid #3a3a3c;border-radius:4px;font:700 clamp(22px,7vw,30px)/1 -apple-system,system-ui;color:#fff;text-transform:uppercase;transition:transform .22s ease-in;background:transparent}
 .wd-t.f{border-color:#565758}
@@ -465,7 +466,7 @@ younger zealous`
   // Spicy word tier unlocks at Hot+ (X.lvl >= 2); below that the pool is neutral only.
   const wordle = {
     name: 'Spicy Wordle', emoji: '🟩', rt: true,
-    desc: 'Same secret word, race your guesses. Fewer guesses wins — the loser acts it out.',
+    desc: 'Guess the same secret five-letter word. The clue tells you which kind — fewer guesses wins, and the loser acts it out.',
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { esc, nm, other, moment } = H();
@@ -477,6 +478,7 @@ younger zealous`
       const pool = WORD5.slice();
       if (X.lvl >= 2) for (const w of SPICY5) if (!pool.includes(w)) pool.push(w);
       const WORD = pool[(rand() * pool.length) | 0];
+      const spicy = SPICY5.includes(WORD);
       const ROWS = 6, COLS = 5;
       const mkP = () => ({ grid: Array(ROWS * COLS).fill(''), cols: {}, row: 0, col: 0, guesses: 0, done: false, solved: false, ms: 0, flipping: false });
       const P = { h: mkP(), g: mkP() };
@@ -485,6 +487,9 @@ younger zealous`
 
       el.innerHTML = `<div class="rthud"></div>
 <div class="wd">
+  <div class="wd-clue" id="wdclue">${spicy
+    ? '🌶️ Clue: a spicy, flirty word — think tease, blush, fling…'
+    : '🕯️ Clue: a neutral everyday word — think beach, lemon, piano…'}</div>
   <div class="wd-grid" id="wdg">${Array.from({ length: ROWS * COLS }, (_, i) => `<div class="wd-t" data-i="${i}"></div>`).join('')}</div>
   <div class="wd-note" id="wdmsg"></div>
   <div class="wd-kb" id="wdkb">
@@ -496,7 +501,8 @@ younger zealous`
 </div>
 <p class="muted small">${esc(X.solo
         ? `${nm('h')} guesses first 🔴, then pass to ${nm('g')} 🟡. Fewer guesses wins; the loser acts the word out. On-screen keys only.`
-        : 'Same secret word on both phones. On-screen keys only. Solve it in fewer guesses — the loser acts the word out.')}</p>`;
+        : 'Same secret word on both phones. On-screen keys only. Solve it in fewer guesses — the loser acts the word out.')}</p>
+<p class="muted small">🟩 right letter, right spot · 🟨 right letter, wrong spot · ⬛ not in the word. Three wrong guesses earn a first-letter hint.</p>`;
       const hud = el.querySelector('.rthud'), gridEl = el.querySelector('#wdg'), msg = el.querySelector('#wdmsg'), veil = el.querySelector('#wdveil'), kb = el.querySelector('#wdkb');
       const tileEl = (r, i) => gridEl.children[r * COLS + i];
       const keyEl = ch => kb.querySelector(`[data-k="${ch}"]`);
@@ -525,7 +531,9 @@ younger zealous`
         const lefts = Math.max(0, Math.ceil((capMs - Math.max(0, elapsed())) / 1000));
         hud.innerHTML = `<span class="on">🔴 ${esc(nm('h'))} ${side('h')}</span><span>⏱ ${cdLeft() > 0 ? Math.ceil(cdLeft() / 1000) : lefts}s · ${WORD.length} letters</span><span class="on">${side('g')} ${esc(nm('g'))} 🟡</span>`;
         const k = active();
-        msg.textContent = over && finalW ? finalW : !k ? '' : cdLeft() > 0 ? 'Get ready…' : P[k].done ? (X.solo ? '' : 'Done! Waiting for your partner…') : `Guess ${P[k].guesses + 1} of 6`;
+        msg.textContent = over && finalW ? finalW : !k ? '' : cdLeft() > 0 ? 'Get ready…' : P[k].done ? (X.solo ? '' : 'Done! Waiting for your partner…')
+          : P[k].guesses >= 3 ? `💡 Hint: starts with “${WORD.slice(0, P[k].guesses >= 5 ? 2 : 1).toUpperCase()}” · Guess ${P[k].guesses + 1} of 6`
+          : `Guess ${P[k].guesses + 1} of 6`;
       }
       function showVeil(html) { veil.innerHTML = html; veil.classList.add('show'); }
       function hideVeil() { veil.classList.remove('show'); veil.innerHTML = ''; }
@@ -664,7 +672,7 @@ younger zealous`
       paint(); paintHud();
 
       // read-only test hook
-      window.__wordleDebug = { word: WORD, lvl: X.lvl };
+      window.__wordleDebug = { word: WORD, lvl: X.lvl, spicy };
 
       function onPeer(d) {
         if (!d || X.solo) return;

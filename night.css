@@ -144,3 +144,18 @@ body.print-edition {background:#201c2b;}
 .tank-hud b { font-size: 1.15em; }
 .tank-boost { display: flex; gap: 8px; }
 .tank-help { margin: 0; }
+
+/* ================= Game Night (journey mode) ================= */
+.night-heat span { color: var(--mut); font-size: .8rem; }
+.night-launch { border-color: #f4d06f66; background: linear-gradient(120deg, #3d2f18, #241a10); }
+.night-launch h3 { color: #f4d06f; }
+.night-intro, .night-final { gap: 10px; }
+.night-intro h1, .night-final h1 { font-family: Georgia, serif; }
+.night-map { display: grid; gap: 6px; width: 100%; text-align: left; }
+.night-act { align-items: baseline; border-top: 1px dashed #ffffff2e; display: flex; gap: 10px; margin-top: 8px; padding-top: 10px; }
+.night-act:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+.night-act b { font-size: 1.02rem; }
+.night-act small { color: var(--mut); margin-left: auto; }
+.night-game { background: #ffffff0d; border-radius: 10px; padding: 7px 10px; }
+.night-recap { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%; }
+.night-recap span { background: #ffffff12; border-radius: 9px; font-size: .85rem; padding: 4px 9px; }

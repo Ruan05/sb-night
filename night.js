@@ -1,0 +1,81 @@
+// Game Night: the three-act journey mode. Copy and layout builders only — the engine lives in game.js.
+// Every string that reaches the DOM is escaped by the caller (game.js) except static markup here.
+(function () {
+  const ACTS = [
+    { title: 'The Warm-Up', emoji: '🕯️', story: 'Easy games, easy smiles. Winner picks the forfeit, loser pays it — no skipping tonight. The night is young.' },
+    { title: 'The Turn', emoji: '🔥', story: 'The games sharpen and the forfeits warm up. Everything dared tonight gets paid in full.' },
+    { title: 'The Finale', emoji: '🌶️', story: 'Last chances. Every win from here shapes who wears the crown — and who grants the winner’s final wish.' },
+  ];
+  const actHead = i => `<div class="night-act"><b>${ACTS[i].emoji} Act ${i + 1} · ${ACTS[i].title}</b><small>${['Mild stakes', 'Hot stakes', 'Wild stakes'][i]}</small></div>`;
+
+  window.HM_NIGHT = {
+    acts: ACTS,
+    // Act heat targets: the story sets the pace; both players still consent at every act break.
+    heats: [0, 2, 3],
+    // Sudden death pool, cycled in order until one clean win.
+    sudden: ['tank', 'darts', 'arch', 'rps'],
+    counts: { quick: [2, 1, 1], standard: [2, 2, 2], long: [3, 3, 3], marathon: [6, 6, 8] },
+
+    // Night map shown before the night starts. games: { id: { name, emoji } }.
+    map(plan, games, shuffles) {
+      let last = -1, rows = '';
+      for (const item of plan) {
+        if (item.act !== last) { rows += actHead(item.act); last = item.act; }
+        const G = games[item.id] || {};
+        rows += `<span class="night-game">${G.emoji || '🎮'} ${G.name || item.id}${item.sudden ? ' · sudden death' : ''}</span>`;
+      }
+      return `<p class="kicker">🌙 Game Night · ${plan.length} games</p>
+        <h1>Three acts, one crown</h1>
+        <p class="muted">No skipped forfeits, no mercy shields, no dice — every loss is paid. The scoreboard decides who wears the crown.</p>
+        <div class="night-map">${rows}</div>
+        <div class="seg">
+          <button class="btn" data-a="nightGo">Begin Act I ${ACTS[0].emoji}</button>
+          <button class="chip" data-a="nightShuffle" ${shuffles ? 'disabled' : ''}>${shuffles ? 'Lineup locked' : 'Reshuffle the lineup'}</button>
+        </div>`;
+    },
+
+    // Between games. shown acts: which act block to display; o.sudden marks a tie-break game.
+    intro(o) {
+      const A = ACTS[o.act];
+      return `${o.sudden
+        ? `<p class="kicker">⚔️ Sudden death</p><h1>Level scores</h1><p class="muted">One game, winner takes the crown. A draw deals another.</p>`
+        : o.actChanged
+          ? `<p class="kicker">Act ${o.act + 1} of 3</p><h1>${A.emoji} ${A.title}</h1><p class="muted">${A.story}</p>`
+          : ''}
+        <p class="kicker">Up next · game ${o.num} of ${o.total}</p>
+        <div class="big">${o.gameEmoji}</div><h2>${o.gameName}</h2>
+        <button class="btn" data-a="nightGo">${o.sudden ? 'Fight for the crown' : 'Let’s go'}</button>`;
+    },
+
+    // Heat vote copy. act is null for a mid-night vote from pause.
+    vote(act, toName, toEmoji) {
+      const A = act == null ? null : ACTS[act];
+      return `${A
+        ? `<p class="kicker">Act ${act + 1} · ${A.title}</p><div class="big">${A.emoji}</div>
+          <h2>Turn up the heat?</h2>
+          <p class="muted">Act ${act + 1} plays at <b>${toName} ${toEmoji}</b> — the story’s default. Both players must agree; keep them lower and the story continues anyway.</p>`
+        : `<p class="kicker">Secret vote</p><div class="big">🌡️</div>
+          <h2>Turn up the heat?</h2>
+          <p class="muted">Both players must agree to reach <b>${toName} ${toEmoji}</b>.</p>`}`;
+    },
+
+    // Final screen. prizeDone: the Champion’s Prize was already paid; cuddled: night ended early.
+    crown(o) {
+      const recap = (o.games || []).map(g => `<span>${g}</span>`).join('');
+      if (o.cuddled) return `<p class="kicker">Winding down</p><div class="big">💛</div>
+        <h1>${o.h} – ${o.g}</h1><p class="muted">The night wound down early — no crown tonight. The cuddle wins.</p>
+        ${recap ? `<div class="night-recap">${recap}</div>` : ''}
+        <div class="seg"><button class="btn" data-a="nightAgain">Deal a fresh night</button><button class="chip" data-a="nightFree">Keep playing freely</button></div>`;
+      return `<p class="kicker">Final score</p><div class="big">👑</div>
+        <h1>${o.champ} is tonight’s champion</h1>
+        <p class="muted">${o.h} – ${o.g} over ${o.loser}${o.hats ? ` · ${o.hats} hat trick${o.hats > 1 ? 's' : ''}` : ''}${o.paid ? ` · ${o.paid} forfeit${o.paid > 1 ? 's' : ''} paid in full` : ''}</p>
+        ${o.prizeDone ? `<div class="card"><p class="kicker">Champion’s Prize</p>The crown came with its prize — claimed and paid. Good night. 👑</div>` : ''}
+        ${recap ? `<div class="night-recap">${recap}</div>` : ''}
+        <div class="seg"><button class="btn" data-a="nightAgain">Play another night</button><button class="chip" data-a="nightFree">Keep playing freely</button></div>
+        <p class="fine">Nothing is stored online.</p>`;
+    },
+
+    // Small print on the map screen and the pause sheet.
+    rules: 'Every forfeit is completed — softer versions stay one tap away.',
+  };
+})();

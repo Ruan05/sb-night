@@ -16,7 +16,7 @@
   const playlists = { quick: ['darts','ring','golf'], classic: ['arch','gaunt','e8','bowl','whunt'] };
   const groupOf = (id, G) => G.category || CATEGORY[id] || (id === 'keys' ? 'co-op' : ['quiz','draw','charades'].includes(id) ? 'party' : ['darts','golf','pool','pong','hockey'].includes(id) ? 'skill' : G.rt ? 'arcade' : 'table');
   const neutral = () => !!(S && (S.noStakes || S.g?.quiet));
-  let sound = false;
+  let sound = false, nightXxx = false;
   function theme() {
     let selected;
     try { selected = localStorage.getItem('hm-style'); } catch (_) {}
@@ -379,7 +379,76 @@
     return { v: 1, phase: 'lobby', lvl: 0, cap: CROWN, heatPoints: 0, chooser: 'h', gameId: null, g: null, result: null, forfeit: null,
       players: { h: newPlayer(), g: newPlayer() }, timer: null, paused: false, pausedLeft: 0, stakes: null,
       noStakes: false, playlist: null, guestTok: null, played: 0, bags: {}, notice: '', cuddled: false, history: [], rules: [], ruleLog: [],
-      pending: null, ruleOk: null, schema: HMCards.SCHEMA };
+      pending: null, ruleOk: null, night: { on: 0 }, schema: HMCards.SCHEMA };
+  }
+
+  // ================= GAME NIGHT =================
+  // A scripted three-act evening: fixed lineup, every forfeit paid, one champion crowned.
+  // S.night.on is false for ordinary nights, so every gate below is inert in free play.
+  const ACT_HEATS = () => window.HM_NIGHT.heats;
+  function buildNightPlan(counts) {
+    const ids = [...new Set([...ORDER, ...Object.keys(GAMES)])].filter(id => GAMES[id] && !(GAMES[id].duoOnly && mode === 'solo'));
+    const byCat = {};
+    ids.forEach(id => { const c = groupOf(id, GAMES[id]); (byCat[c] = byCat[c] || []).push(id); });
+    for (const c of Object.keys(byCat)) byCat[c] = shuffle(byCat[c]);
+    const cats = shuffle(Object.keys(byCat));
+    const plan = [], used = new Set();
+    counts.forEach((n, act) => {
+      for (let i = 0; i < n; i++) {
+        let id = null;
+        for (let c = 0; c < cats.length && !id; c++) {
+          const list = byCat[cats[(i + c) % cats.length]];
+          while (list.length && used.has(list[0])) list.shift();
+          if (list.length) id = list.shift();
+        }
+        if (!id) id = ids.find(x => !used.has(x));
+        used.add(id);
+        plan.push({ id, act, fmt: act === 2 && FORMATTED.has(id) ? 'quick' : null });
+      }
+    });
+    return plan;
+  }
+  const nightItem = () => S.night.on && S.night.plan ? S.night.plan[S.night.idx] : null;
+  function nightMeter() {
+    const N = S.night, A = window.HM_NIGHT.acts, cur = N.cur || nightItem();
+    const act = cur ? cur.act : Math.min(2, N.plan.filter(p => p).length - 1);
+    return `<div class="meter"><b>🌙 ${A[act].emoji} Act ${act + 1} · ${A[act].title}</b><b>${esc(nm('h'))} ${N.score.h}–${N.score.g} ${esc(nm('g'))}</b></div>`;
+  }
+  function nightNext() { S.night.stage = 'next'; S.phase = 'interlude'; }
+  function dealSudden() {
+    const N = S.night;
+    N.sudden = (N.sudden || 0) + 1;
+    const pool = (window.HM_NIGHT.sudden || []).filter(id => GAMES[id] && !(GAMES[id].duoOnly && mode === 'solo'));
+    const id = pool.length ? pool[(N.sudden - 1) % pool.length] : Object.keys(GAMES)[0];
+    N.plan.push({ id, act: 2, fmt: FORMATTED.has(id) ? 'quick' : null, sudden: 1 });
+    nightNext();
+  }
+  function startChampion(w) {
+    const N = S.night, L = other(w);
+    N.champion = 1; N.champ = w; N.stage = 'prize';
+    const choices = S.noStakes ? [] : dealForfeit(L, S.lvl, 4);
+    if (!choices.length) { N.stage = 'crown'; S.phase = 'final'; return; }
+    S.forfeit = { by: w, for: L, choices, chosen: null, champion: 1, lv: null, hat: false, bonus: S.g?.bonus?.who === L ? S.g.bonus : null };
+    S.chooser = L;
+    S.notice = `🏆 ${nm(w)} is tonight’s champion — and picks the final prize.`;
+    S.phase = 'result';
+  }
+  function nightAdvance() {
+    const N = S.night;
+    if (N.champion) { N.stage = 'crown'; S.phase = 'final'; return; }
+    if (N.idx >= N.plan.length) {
+      const { h, g } = N.score;
+      if (h === g) { dealSudden(); return; }
+      startChampion(h > g ? 'h' : 'g'); return;
+    }
+    const item = N.plan[N.idx];
+    if (!S.noStakes && item.act > (N.plan[N.idx - 1] ? N.plan[N.idx - 1].act : -1)) {
+      N.stage = 'actbreak';
+      S.stakes = { h: null, g: null, id: token(), night: { to: Math.min(ACT_HEATS()[item.act] ?? 3, N.cap), back: 'next' } };
+      S.phase = 'stakes'; S.notice = '';
+      return;
+    }
+    nightNext();
   }
 
   function dealForfeit(loser, lv, n, filt, pool = '') {
@@ -466,7 +535,7 @@
     return F;
   }
   const spendSwap = F => { F.swapsUsed = (F.swapsUsed || 0) + 1; };
-  const canSwap = (F, actor) => F.swapLimit === 1
+  const canSwap = (F, actor) => F.champion ? false : F.swapLimit === 1
     ? actor === F.for && !F.ok?.[F.for]
     : F.tie || actor === F.for || S.paused;
   function swapButton(F, cls = 'link', actor = '') {
@@ -489,6 +558,7 @@
   function leaveForfeit() {
     S.forfeit = null; S.timer = null; S.paused = false;
     Object.values(S.players).forEach(pl => { if (pl.mercyNext) { pl.mercy = 1; pl.mercyNext = 0; } });
+    if (S.night && S.night.on) return nightAdvance();
     S.phase = 'menu';
     applyHeatMigration(S);
   }
@@ -497,11 +567,18 @@
     const w = S.g.winner; S.played++;
     S.rules = (S.rules || []).filter(r => r.pending || r.night || (r.until != null ? r.until > S.played : r.at >= S.played));
     S.history.push({ id: S.gameId, w });
+    if (S.night?.on) {
+      if (w !== 'draw') S.night.score[w]++;
+      S.night.recap = S.night.recap || [];
+      S.night.recap.push(`${GAMES[S.gameId]?.emoji || '🎮'} ${w === 'draw' ? '🤝' : esc(nm(w))}`);
+    }
     for (const k of ['h', 'g']) addPoints(k, w === 'draw' ? 2 : w === k ? 3 : 1);
     if (neutral()) {
       if (w !== 'draw') S.players[w].wins++;
       S.chooser = w === 'draw' ? other(S.chooser) : other(w);
-      S.wild = null; S.forfeit = null; S.timer = null; S.phase = 'menu'; S.notice = 'Match complete';
+      S.wild = null; S.forfeit = null; S.timer = null;
+      if (S.night?.on) return nightAdvance();
+      S.phase = 'menu'; S.notice = 'Match complete';
       return;
     }
     S.heatPoints += MATCH_HEAT;
@@ -523,7 +600,9 @@
       const added = choices.length - baseChoices.length;
       S.notice = hat ? `🎩 Hat trick! ${nm(w)} won ${S.streak.n} in a row. ${added ? added + ' bonus choices from other heat levels.' : 'One random swap for the losing player.'}`
         : S.streak.n === 2 ? `🔥 ${nm(w)} has two wins in a row.` : '';
-      if (S.streak.n >= 2 && !S.players[L].mercy) { S.players[L].mercyNext = 1; S.notice += (S.notice ? ' ' : '') + `🛡️ ${nm(L)} earns a Mercy shield for next time.`; }
+      if (hat && S.night?.on) S.night.hats = (S.night.hats || 0) + 1;
+      if (S.night?.on) S.notice += (S.notice ? ' ' : '') + `🌙 ${nm(w)} leads the night ${S.night.score[w]}–${S.night.score[L]}.`;
+      if (!S.night?.on && S.streak.n >= 2 && !S.players[L].mercy) { S.players[L].mercyNext = 1; S.notice += (S.notice ? ' ' : '') + `🛡️ ${nm(L)} earns a Mercy shield for next time.`; }
     }
     if (S.played % 3 === 0) {
       const [card] = pick('intermission-' + S.lvl, WILDS[S.lvl].concat(EVENING.wilds[S.lvl]), 1);
@@ -533,9 +612,10 @@
     S.phase = 'result'; S.timer = null;
   }
 
-  const NONIDEMPOTENT = ['soft', 'start', 'playlist', 'bonus', 'pointsPrize', 'pointsHeat', 'stakesLater', 'double', 'poseOpen', 'poseVote', 'poseNext', 'poseBack', 'backplay', 'endRule', 'choose', 'maxdare', 'specialVote', 'skip', 'done', 'swap', 'cool', 'cuddle', 'finish', 'menu', 'mv', 'go'];
+  const NONIDEMPOTENT = ['soft', 'start', 'playlist', 'bonus', 'pointsPrize', 'pointsHeat', 'stakesLater', 'double', 'poseOpen', 'poseVote', 'poseNext', 'poseBack', 'backplay', 'endRule', 'choose', 'maxdare', 'specialVote', 'skip', 'done', 'swap', 'cool', 'cuddle', 'finish', 'menu', 'mv', 'go',
+    'nightStart', 'nightGo', 'nightShuffle', 'nightAgain', 'nightFree', 'nightQuit', 'nightHeat'];
   function act(from, a) {
-    if (!S || (S.paused && !['resume', 'swap', 'cool', 'cuddle', 'skip', 'rtEnd', 'backplay', 'endRule'].includes(a.a))) return;
+    if (!S || (S.paused && !['resume', 'swap', 'cool', 'cuddle', 'skip', 'rtEnd', 'backplay', 'endRule', 'nightQuit', 'nightHeat'].includes(a.a))) return;
     if (a.sv != null && a.sv !== S.v && NONIDEMPOTENT.includes(a.a) && !(a.a === 'mv' && S.gameId && GAMES[S.gameId].simul)) return;
     const P = S.players[from], F = S.forfeit;
     if ((F?.poseOffer || F?.pose != null) && ['choose','maxdare','bonus','specialVote','timer','double','mercy'].includes(a.a)) return;
@@ -564,9 +644,75 @@
         if (!canOfferHeat()) return;
         offerHeat();
         break;
-      case 'stakesLater':
+      case 'stakesLater': {
         if (S.phase !== 'stakes' || a.deal !== S.stakes?.id) return;
-        S.stakes = null; S.phase = 'menu'; S.notice = 'Stakes vote set aside.'; break;
+        const back = S.stakes?.night?.back;
+        S.stakes = null; S.notice = 'Stakes vote set aside.';
+        if (S.night?.on) { if (back === 'play') S.phase = 'play'; else nightNext(); }
+        else S.phase = 'menu';
+        break;
+      }
+      case 'nightStart': {
+        if (S.phase !== 'menu' || from !== S.chooser || (S.night && S.night.on)) return;
+        const counts = window.HM_NIGHT.counts[a.val] || window.HM_NIGHT.counts.standard;
+        S.night = { on: 1, counts, plan: buildNightPlan(counts), idx: 0, score: { h: 0, g: 0 }, stage: 'map', shuffles: 0,
+          cap: +a.cap === CROWN ? CROWN : Math.max(1, LEVELS.length - 2), sudden: 0, champion: 0, champ: null, recap: [], hats: 0, paid: 0, cur: null };
+        S.phase = 'interlude';
+        S.notice = '🌙 Game Night: every forfeit is paid in full — and the winner takes the crown.';
+        break;
+      }
+      case 'nightShuffle': {
+        const N = S.night;
+        if (S.phase !== 'interlude' || !N?.on || N.stage !== 'map' || N.shuffles) return;
+        N.plan = buildNightPlan(N.counts); N.shuffles = 1;
+        break;
+      }
+      case 'nightGo': {
+        const N = S.night;
+        if (S.phase !== 'interlude' || !N?.on) return;
+        const item = N.plan[N.idx];
+        if (!item || !Object.hasOwn(GAMES, item.id)) return;
+        N.cur = item;
+        const pending = { id: item.id, k: null, val: item.fmt || null };
+        N.idx++;
+        if (!S.noStakes) {
+          const rule = HMCards.takeHeatRule(S, nos(), rnd);
+          if (rule) S.rules = [...activeRules().filter(r => !r.pending), { ...rule, id: token() }];
+          if (activeRules().length) {
+            S.pending = pending; S.ruleOk = { h: false, g: false, id: token() }; S.phase = 'rules'; S.notice = ''; break;
+          }
+        }
+        beginGame(pending); break;
+      }
+      case 'nightAgain': {
+        const N = S.night;
+        if (S.phase !== 'final' || !N?.on) return;
+        const counts = N.counts || window.HM_NIGHT.counts.standard;
+        S.night = { on: 1, counts, plan: buildNightPlan(counts), idx: 0, score: { h: 0, g: 0 }, stage: 'map', shuffles: 0,
+          cap: N.cap, sudden: 0, champion: 0, champ: null, recap: [], hats: 0, paid: 0, cur: null };
+        S.lvl = 0; S.forfeit = null; S.timer = null; S.streak = null; S.rules = []; S.wild = null; S.wildPose = null; S.cuddled = false;
+        S.chooser = rnd(2) ? 'h' : 'g';
+        S.phase = 'interlude'; S.notice = 'A fresh night is dealt 🌙';
+        break;
+      }
+      case 'nightFree':
+        if (!S.night?.on) return;
+        S.night = { on: 0 }; S.forfeit = null; S.timer = null; S.stakes = null; S.cuddled = false;
+        S.phase = 'menu'; S.notice = 'Back to free play.';
+        break;
+      case 'nightQuit':
+        if (!S.night?.on) return;
+        S.night = { on: 0 }; S.forfeit = null; S.timer = null; S.stakes = null; S.paused = false; S.g = null; S.gameId = null; S.cuddled = false;
+        S.phase = 'menu'; S.notice = 'Game Night abandoned — no crown. Back to free play.';
+        break;
+      case 'nightHeat': {
+        const N = S.night;
+        if (!N?.on || !S.paused || S.phase !== 'play' || !heatReady() || S.lvl >= N.cap) return;
+        S.paused = false; S.pausedLeft = 0;
+        S.stakes = { h: null, g: null, id: token(), night: { to: Math.min(S.lvl + 1, N.cap), back: 'play' } };
+        S.phase = 'stakes'; S.notice = '';
+        break;
+      }
       case 'playlist':
         if (S.phase !== 'menu' || from !== S.chooser) return;
         if (a.val === 'clear') { S.playlist = null; break; }
@@ -601,7 +747,8 @@
           S.notice = 'Rule ended. No points change.';
         } else if (a.val === 'back') {
           if (from !== S.chooser) return;
-          S.phase = 'menu'; S.pending = null; S.ruleOk = null; break;
+          if (S.night?.on) nightNext(); else S.phase = 'menu';
+          S.pending = null; S.ruleOk = null; break;
         } else if (a.val !== 'keep' || S.ruleOk[from]) return; else S.ruleOk[from] = true;
         if (!activeRules().length || (S.ruleOk.h && S.ruleOk.g)) { const p = S.pending; S.pending = null; S.ruleOk = null; beginGame(p); }
         break;
@@ -625,7 +772,7 @@
         if (S.phase === 'play' && S.g.winner) { endGame(); break; }
         return;
       case 'backplay':
-        if (S.phase !== 'play' || !S.paused) return;
+        if (S.phase !== 'play' || !S.paused || (S.night && S.night.on)) return;
         S.g = null; S.gameId = null; S.timer = null; S.paused = false; S.phase = 'menu'; break;
       case 'bonus':
         if (S.phase !== 'result' || !F?.bonus || F.swapLimit === 1 || F.dbl || F.request || from !== F.by) return;
@@ -684,14 +831,15 @@
         break;
       }
       case 'skip':
+        if (S.night?.on) return;
         if (!F || !['result', 'forfeit'].includes(S.phase) || (F.swapLimit === 1 && !S.paused)) return;
         leaveForfeit(); S.notice = 'Forfeit skipped. Ready for the next game?'; break;
       case 'mercy':
-        if (S.phase !== 'result' || !F || F.tie || F.swapLimit === 1 || from !== F.for || F.chosen || F.request || F.dbl || !S.players[from].mercy) return;
+        if (S.night?.on || S.phase !== 'result' || !F || F.tie || F.swapLimit === 1 || from !== F.for || F.chosen || F.request || F.dbl || !S.players[from].mercy) return;
         S.players[from].mercy = 0; leaveForfeit(); S.notice = `🛡️ ${nm(from)} used the Mercy shield.`;
         break;
       case 'double':
-        if (S.phase !== 'result' || !F || F.tie || F.swapLimit === 1 || from !== F.for || F.chosen || F.request || F.dbl
+        if (S.night?.on || S.phase !== 'result' || !F || F.tie || F.swapLimit === 1 || from !== F.for || F.chosen || F.request || F.dbl
           || balance(from) < DOUBLE_COST) return;
         addPoints(from, -DOUBLE_COST);
         S.phase = 'dice'; S.dd = { h: null, g: null, rolls: 0 }; S.notice = ''; break;
@@ -751,6 +899,7 @@
           if (F.pose != null && from !== F.for) return;
           if (F.pose == null && (!consented(F) || (a.deal && a.deal !== F.deal))) return;
           S.timer = null; S.notice = '';
+          if (S.night?.on && (F.chosen || F.pose != null)) S.night.paid++;
           const rid = 'r' + (F.deal || token().slice(0, 10));
           S.ruleLog = Array.isArray(S.ruleLog) ? S.ruleLog : [];
           if (F.pose == null && F.chosen && F.chosen.r && !S.ruleLog.includes(rid)) {
@@ -765,6 +914,16 @@
         if (S.phase !== 'stakes' || a.deal !== S.stakes.id || S.stakes[from]) return;
         S.stakes[from] = a.val === 'up' ? 'up' : 'stay';
         if (S.stakes.h && S.stakes.g) {
+          if (S.stakes.night) {
+            const up = S.stakes.h === 'up' && S.stakes.g === 'up';
+            const to = S.stakes.night.to, back = S.stakes.night.back;
+            if (up && S.lvl < to) S.lvl = Math.min(to, S.night.cap);
+            S.notice = up && S.lvl >= to ? `Stakes raised to ${LEVELS[S.lvl].name} ${LEVELS[S.lvl].emoji}` : 'Stakes stay where they are — the story continues.';
+            S.stakes = null;
+            if (back === 'play') S.phase = 'play';
+            else nightNext();
+            break;
+          }
           const up = S.stakes.h === 'up' && S.stakes.g === 'up' && heatReady();
           if (up) S.lvl++;
           S.notice = up ? `Stakes raised to ${LEVELS[S.lvl].name} ${LEVELS[S.lvl].emoji}` : `Stakes stay at ${LEVELS[S.lvl].name}`;
@@ -776,14 +935,15 @@
       case 'cool':
         S.paused = false; S.lvl = Math.max(0, S.lvl - 1); S.rules = []; S.wild = null; S.wildPose = null; S.notice = 'Stakes lowered a notch 🧊';
         if (F) { delete F.pose; delete F.poseOffer; }
-        if (F && ['result','forfeit','dice'].includes(S.phase)) leaveForfeit();
+        // Game Night: cooling lowers the heat but never dismisses the owed forfeit.
+        if (F && ['result','forfeit','dice'].includes(S.phase) && !(S.night && S.night.on)) leaveForfeit();
         S.timer = null;
-        if (S.phase === 'stakes') { S.phase = 'menu'; S.stakes = null; }
-        if (S.phase === 'rules') { S.phase = 'menu'; S.pending = null; S.ruleOk = null; }
+        if (S.phase === 'stakes') { if (S.night?.on && S.stakes?.night?.back === 'play') { S.stakes = null; S.phase = 'play'; } else { if (S.night?.on) nightNext(); else S.phase = 'menu'; S.stakes = null; } }
+        if (S.phase === 'rules') { if (S.night?.on) nightNext(); else S.phase = 'menu'; S.pending = null; S.ruleOk = null; }
         break;
       case 'cuddle': S.paused = false; S.cuddled = true; S.phase = 'final'; S.forfeit = null; S.timer = null; S.rules = []; break;
       case 'finish': if (S.phase !== 'menu') return; S.phase = 'final'; break;
-      case 'menu': if (S.phase !== 'final') return; S.phase = 'menu'; S.cuddled = false; break;
+      case 'menu': if (S.phase !== 'final') return; if (S.night?.on) S.night = { on: 0 }; S.phase = 'menu'; S.cuddled = false; break;
       default: return;
     }
     S.v++;
@@ -892,12 +1052,16 @@
   }
 
   // ================= RENDER =================
-  const inGame = () => S && ['menu', 'rules', 'play', 'result', 'forfeit', 'stakes', 'dice'].includes(S.phase);
+  const inGame = () => S && ['menu', 'rules', 'play', 'result', 'forfeit', 'stakes', 'dice', 'interlude'].includes(S.phase);
   function shell(inner, cls) {
     document.body.dataset.heat = S && !['lobby', 'setup'].includes(S.phase) ? LEVELS[S.lvl].hue : 'mild';
     const rules = inGame() ? `<div class="rules" id="activeRules">${ruleBadges()}</div>` : '';
-    const top = inGame() ? `<div class="meter">${S.noStakes ? '<b>Game only</b>' : ''}<b>${esc(nm('h'))} ${S.players.h.wins}–${S.players.g.wins} ${esc(nm('g'))}</b></div>` : '';
-    const heat = inGame() && !S.noStakes ? HMCards.heatReadout('moves', S.heatPoints ?? 0, S.lvl, LEVELS) : '';
+    const night = S && S.night && S.night.on && inGame();
+    const top = inGame() ? (night ? nightMeter()
+      : `<div class="meter">${S.noStakes ? '<b>Game only</b>' : ''}<b>${esc(nm('h'))} ${S.players.h.wins}–${S.players.g.wins} ${esc(nm('g'))}</b></div>`) : '';
+    const heat = inGame() && !S.noStakes ? (night
+      ? `<div class="heat-progress night-heat"><span>${LEVELS[S.lvl].emoji} ${LEVELS[S.lvl].name}</span><span>no skips tonight · ${window.HM_NIGHT.rules}</span></div>`
+      : HMCards.heatReadout('moves', S.heatPoints ?? 0, S.lvl, LEVELS)) : '';
     const foot = inGame() && S.phase !== 'menu' ? `<footer><button class="pausebtn" data-a="pause">🕊️ Pause</button></footer>` : '';
     $app.innerHTML = `<header>${top}${heat}${rules}</header><main class="${cls || ''}">${inner}</main>${foot}<div id="ovl">${S && S.paused ? pauseOverlay() : ''}</div>`;
     tick();
@@ -908,15 +1072,18 @@
       ' · ' + ((r.until || r.at + 1) - S.played > 1 ? ((r.until || r.at + 1) - S.played) + ' games' : 'this game')}</span>`).join('');
   }
   function pauseOverlay() {
-    return `<div class="overlay"><div class="sheet"><h2>Paused 🕊️</h2><p class="muted">No explanation needed.</p>
+    const night = S.night && S.night.on;
+    return `<div class="overlay"><div class="sheet"><h2>Paused 🕊️</h2><p class="muted">${night ? 'The night waits right here.' : 'No explanation needed.'}</p>
       <button class="btn" data-a="resume">Resume</button>
       ${S.phase === 'rules' ? '' : activeRules().filter(r => !r.pending).map(r => `<button class="btn ghost end-rule" data-a="endRule" data-rid="${esc(r.id)}">End rule <small>${esc(r.t)}</small></button>`).join('')}
-      ${S.forfeit && ['forfeit', 'result'].includes(S.phase) ? '<button class="btn ghost" data-a="skip">Skip forfeit</button>' : ''}
+      ${night ? '' : S.forfeit && ['forfeit', 'result'].includes(S.phase) ? '<button class="btn ghost" data-a="skip">Skip forfeit</button>' : ''}
       ${S.forfeit?.chosen && !S.forfeit.poseOffer && S.forfeit.pose == null && !S.forfeit.poseWaiting && canSwap(S.forfeit, me)
         ? swapButton(S.forfeit, 'ghost', S.forfeit.swapLimit === 1 ? S.forfeit.for : '') : ''}
+      ${night && S.phase === 'play' && heatReady() && S.lvl < S.night.cap ? `<button class="btn ghost" data-a="nightHeat">Vote for ${esc(LEVELS[Math.min(LEVELS.length - 1, S.lvl + 1)].name)} stakes</button>` : ''}
       ${S.lvl > 0 || S.forfeit?.lv > S.lvl || S.forfeit?.request || S.rules?.length ? `<button class="btn ghost" data-a="cool">Lower the stakes</button>` : ''}
-      ${S.phase === 'play' ? '<button class="btn ghost" data-a="backplay">End match and return to games</button>' : ''}
-      <button class="btn ghost" data-a="cuddle">End with a cuddle</button></div></div>`;
+      ${S.phase === 'play' && !night ? '<button class="btn ghost" data-a="backplay">End match and return to games</button>' : ''}
+      <button class="btn ghost" data-a="cuddle">End with a cuddle</button>
+      ${night ? '<button class="btn ghost" data-a="nightQuit">Abandon the night · no crown</button>' : ''}</div></div>`;
   }
   let rt = null;
   function rtLive() { return S && S.phase === 'play' && S.g && GAMES[S.gameId] && GAMES[S.gameId].rt && !S.g.winner; }
@@ -937,7 +1104,7 @@
       if (!soloSecret()) lastHolder = null;
       else if (lastHolder !== me) return handoff(me);
     }
-    ({ lobby, setup, menu, rules, play, result, forfeit: result, stakes, final, dice }[S.phase] || (() => shell('…')))();
+    ({ lobby, setup, menu, rules, play, result, forfeit: result, stakes, final, dice, interlude }[S.phase] || (() => shell('…')))();
   }
   function handoff(who) {
     shell(`<div class="center"><div class="big">🙈</div><h2>Hand the phone to ${esc(nm(who))}</h2><p class="muted">Secret move — no peeking.</p>
@@ -990,6 +1157,16 @@
     shell(`<div class="center night-menu">
       ${S.wild ? `<div class="card wild"><p class="kicker">Wild card</p>${esc(S.wild)}${Number.isInteger(S.wildPose) && window.PoseCards ? PoseCards.render(S.wildPose) : ''}</div>` : ''}${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
       <h2>${mine ? `${esc(nm(S.chooser))}, pick a game` : `${esc(nm(S.chooser))} is picking a game…`}</h2>
+      ${mine ? `<section class="night-path night-launch"><div><h3>🌙 Game Night</h3><p>${S.noStakes ? 'A three-act evening of games with a champion crowned at the end.' : 'A three-act evening: every forfeit is paid in full, and one champion is crowned at the end.'}</p></div>
+        <div class="seg">
+          <button class="chip hot" data-a="nightStart" data-val="quick" data-cap="${nightXxx ? CROWN : LEVELS.length - 2}">Quick · 4 games</button>
+          <button class="chip hot" data-a="nightStart" data-val="standard" data-cap="${nightXxx ? CROWN : LEVELS.length - 2}">Standard · 6 games</button>
+          <button class="chip hot" data-a="nightStart" data-val="long" data-cap="${nightXxx ? CROWN : LEVELS.length - 2}">Long · 9 games</button>
+          <button class="chip hot" data-a="nightStart" data-val="marathon" data-cap="${nightXxx ? CROWN : LEVELS.length - 2}">Marathon · 20 games</button>
+        </div>
+        ${S.noStakes ? '' : `<button class="chip ${nightXxx ? 'sel' : ''}" data-local="nightXxx" aria-pressed="${nightXxx}">${nightXxx ? '🔞' : ''} Allow XXX heat mid-night</button>
+        <p class="fine">${nightXxx ? 'The night can climb past Wild if you both vote for it.' : 'Default tops out at Wild 🔥🌶️.'} Either of you can abandon the night from pause — no crown, no hard feelings.</p>`}
+      </section>` : ''}
       ${mine ? `<section class="night-path"><div><h3>Start a night</h3><p>${S.noStakes ? 'Game-only session' : 'Pick a short game lineup or browse freely.'}</p></div>
         ${S.playlist
           ? (next ? start(next,'next','Next · ' + GAMES[next].name,'btn') : '<b>Lineup complete</b>') + '<button class="chip" data-a="playlist" data-val="clear">Clear lineup</button>'
@@ -1014,6 +1191,33 @@
         return `<button class="gcard ${G.rt ? 'live' : ''}" data-theme="${groupOf(id,G)}" ${mine&&!off?`data-a="start" data-id="${id}" data-as="${S.chooser}"`:'disabled'}><span>${G.emoji}</span><b>${esc(G.name)}</b><small>${esc(off?'Needs two phones':G.desc)}</small>${G.variantOf ? `<em class="variant">VARIANT · ${esc(G.variant)}</em>` : FORMATTED.has(id)?'<em>FORMATS</em>':G.rt?'<em>LIVE</em>':''}</button>`;
       }).join('')}</div>
       <button class="btn link" data-a="finish">Finish for tonight</button></div>`);
+  }
+  function interlude() {
+    const N = S.night;
+    if (!window.HM_NIGHT) return shell('…');
+    if (N.stage === 'map') {
+      const games = Object.fromEntries(N.plan.map(p => [p.id, { name: GAMES[p.id].name, emoji: GAMES[p.id].emoji }]));
+      return shell(`<div class="center night-intro">${HM_NIGHT.map(N.plan, games, N.shuffles)}
+        <p class="fine">${HM_NIGHT.rules}${N.cap >= CROWN ? ' · 🔞 XXX can be voted in mid-night.' : ''}</p></div>`, 'pop');
+    }
+    const item = N.plan[N.idx];
+    if (!item) return shell('…');
+    const changed = N.idx > 0 && N.plan[N.idx - 1].act < item.act;
+    shell(`<div class="center night-intro">
+      ${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
+      ${HM_NIGHT.intro({ act: item.act, actChanged: changed && !item.sudden, sudden: !!item.sudden,
+        gameEmoji: GAMES[item.id].emoji, gameName: esc(GAMES[item.id].name), num: N.idx + 1, total: N.plan.length })}
+      <p class="fine">${esc(nm('h'))} ${N.score.h}–${N.score.g} ${esc(nm('g'))} · softer versions stay one tap away</p></div>`, 'pop');
+  }
+  function nightFinal() {
+    const N = S.night;
+    const crowned = !S.cuddled && N.champion;
+    shell(`<div class="center night-final">${HM_NIGHT.crown({
+      cuddled: !crowned,
+      champ: crowned ? esc(nm(N.champ)) : '', loser: crowned ? esc(nm(other(N.champ))) : '',
+      h: N.score.h, g: N.score.g, hats: N.hats || 0, paid: N.paid || 0,
+      prizeDone: !!crowned, games: N.recap || [],
+    })}</div>`, 'pop');
   }
   function play(peek) {
     const G = GAMES[S.gameId], g = S.g;
@@ -1048,7 +1252,7 @@
     const F = S.forfeit;
     const head = S.notice ? `<p class="notice">${esc(S.notice)}</p>` : '';
     const streak = F.swapLimit === 1;
-    const skip = streak ? '' : '<button class="btn link" data-a="skip">Skip forfeit</button>';
+    const skip = streak || (S.night && S.night.on) ? '' : '<button class="btn link" data-a="skip">Skip forfeit</button>';
     const recipient = mode === 'solo' || me === F.for;
     const offer = recipient && (mode === 'solo' || bus?.isHost ? poseReady(F) : F.poseAllowed)
       ? `<button class="btn ghost pose-trigger" data-a="poseOpen" data-as="${F.for}">Offer a nude-photo alternative</button>`
@@ -1093,7 +1297,7 @@
             ? `<span class="chip sel">✓ ${esc(nm(k))} is in</span>`
             : `<button class="btn ghost" data-a="confirm" data-deal="${deal}" data-as="${k}">${mode === 'solo' ? esc(nm(k)) + ': I’m in' : 'I’m in'}</button>`).join('')}
           ${mode !== 'solo' && F.ok[me] && !F.ok[other(me)] ? `<p class="muted small">Waiting for ${esc(nm(other(me)))}…</p>` : ''}</div>` : '';
-      return shell(`<div class="center">${head}<p class="kicker">${LEVELS[F.lv ?? S.lvl].emoji} ${c.streakLevel != null ? LEVELS[c.streakLevel].name + ' bonus forfeit' : F.tie ? 'Tie card' : SPECIAL[F.kind]?.label || 'Forfeit'}</p>
+      return shell(`<div class="center">${head}<p class="kicker">${F.champion ? '👑 The Champion’s Prize — paid in full' : LEVELS[F.lv ?? S.lvl].emoji} ${F.champion ? '' : c.streakLevel != null ? LEVELS[c.streakLevel].name + ' bonus forfeit' : F.tie ? 'Tie card' : SPECIAL[F.kind]?.label || 'Forfeit'}</p>
         <h2>${F.tie ? 'Both of you' : `${esc(nm(doer))}, ${esc(nm(F.by))} chose this for you`}</h2>
         ${cardMeta(F, c)}
         <div class="card ${F.soft ? 'soft' : ''}" data-card-kind="${esc(c.kind || 'dare')}">${esc(text)}</div>
@@ -1103,13 +1307,14 @@
         ${media ? '<p class="fine">Optional. The person in the frame chooses how much shows and whether anything is kept or sent. The app never opens a camera.</p>' : ''}
         <div class="forfeit-actions">${!streak || ready ? `<button class="btn" data-a="done" data-deal="${deal}" ${ready ? '' : 'disabled'}>Done ✓</button>` : ''}${offer}${skip}
         ${streak ? ((mode === 'solo' || me === doer) && !F.ok[doer] && HMCards.swapsLeft(F) ? swapButton(F, 'ghost', doer) : '') :
-          (F.tie || mode === 'solo' || me === doer ? swapButton(F, 'link', doer) : `<span class="fine">${HMCards.swapsLeft(F)} swaps left</span>`)}</div></div>`, 'pop');
+          (F.champion ? '<span class="fine">Champion’s Prize · no swaps</span>' :
+          (F.tie || mode === 'solo' || me === doer ? swapButton(F, 'link', doer) : `<span class="fine">${HMCards.swapsLeft(F)} swaps left</span>`))}</div></div>`, 'pop');
     }
-    const mercyBtn = !streak && S.players[F.for].mercy && !F.dbl ? `<button class="btn ghost" data-a="mercy" data-as="${F.for}">🛡️ ${esc(nm(F.for))}: use Mercy shield</button>` : '';
+    const mercyBtn = !streak && !(S.night && S.night.on) && S.players[F.for].mercy && !F.dbl ? `<button class="btn ghost" data-a="mercy" data-as="${F.for}">🛡️ ${esc(nm(F.for))}: use Mercy shield</button>` : '';
     const diceBalance = balance(F.for);
-    const dblBtn = mercyBtn + (!F.dbl && !streak ? `<button class="btn ghost dbl" data-a="double" data-as="${F.for}" ${diceBalance < DOUBLE_COST ? 'disabled' : ''}>🎲 Double or nothing · ${DOUBLE_COST} pts</button>
+    const dblBtn = mercyBtn + (!F.dbl && !streak && !(S.night && S.night.on) ? `<button class="btn ghost dbl" data-a="double" data-as="${F.for}" ${diceBalance < DOUBLE_COST ? 'disabled' : ''}>🎲 Double or nothing · ${DOUBLE_COST} pts</button>
       <p class="fine">${diceBalance < DOUBLE_COST ? `${esc(nm(F.for))} has ${diceBalance} of ${DOUBLE_COST} points.` : 'Win to skip the forfeit. Lose and the winner’s original choices get double time.'}</p>` : '');
-    if (mode !== 'solo' && me !== F.by) return shell(`<div class="center">${head}<div class="big">😈</div><h2>${esc(nm(F.by))} won</h2><p class="muted">…and is choosing your forfeit.</p>${offer}${dblBtn}${skip}</div>`);
+    if (mode !== 'solo' && me !== F.by) return shell(`<div class="center">${head}<div class="big">${F.champion ? '👑' : '😈'}</div><h2>${esc(nm(F.by))} ${F.champion ? 'won the crown' : 'won'}</h2><p class="muted">…and is choosing ${F.champion ? 'the final prize' : 'your forfeit'}.</p>${offer}${dblBtn}${skip}</div>`);
     const offers = mode === 'duo' && me === 'g' ? F.special || ['mix'] : requests();
     const request = (kind, label) => `<button class="chip" data-a="maxdare" data-val="${kind}" data-as="${F.by}">${label}</button>`;
     const options = F.choices.map((card, i) => {
@@ -1118,13 +1323,13 @@
       return `<button class="opt" data-a="choose" data-i="${i}" data-as="${F.by}">${label}${esc(card.t)}</button>`;
     });
     const firstExtra = F.choices.findIndex(card => card.streakLevel != null);
-    shell(`<div class="center">${head}<p class="kicker">You won 🏆${F.dbl ? ' · DOUBLE' : ''} · +3 pts</p><h2>Pick ${esc(nm(F.for))}’s forfeit</h2>
+    shell(`<div class="center">${head}<p class="kicker">${F.champion ? '👑 Champion’s Prize · no swaps, no skips' : `You won 🏆${F.dbl ? ' · DOUBLE' : ''} · +3 pts`}</p><h2>${F.champion ? `Pick ${esc(nm(F.for))}’s final prize` : `Pick ${esc(nm(F.for))}’s forfeit`}</h2>
       ${firstExtra === -1 ? options.join('') : `${options.slice(0, firstExtra).join('')}
         <section class="streak-choices" aria-label="Hat-trick bonus choices">
           <p class="kicker">Hat-trick bonus choices</p><p class="fine">Your partner can agree to your choice or ask for one random redraw.</p>
           ${options.slice(firstExtra).join('')}
         </section>`}
-      ${!streak && (!F.dbl || offer) ? `<details class="request-picker"><summary>Make a request</summary>
+      ${!streak && !F.champion && (!F.dbl || offer) ? `<details class="request-picker"><summary>Make a request</summary>
         <div class="seg">${F.dbl ? '' : request('mix','Dare') +
           (offers.includes('photo') ? request('photo','Photo with pose art') : '') +
           (offers.includes('video') ? request('video','Video') : '') +
@@ -1165,8 +1370,16 @@
   }
   function stakes() {
     const mine = S.stakes[me], deal = esc(S.stakes.id);
-    const later = `<button class="btn link" data-a="stakesLater" data-deal="${deal}">Back to games</button>`;
+    const night = S.stakes.night;
+    const later = `<button class="btn link" data-a="stakesLater" data-deal="${deal}">${night ? 'Continue the night' : 'Back to games'}</button>`;
     if (mine) return shell(`<div class="center"><div class="spin"></div><h2>Vote locked 🔒</h2><p class="muted">Stakes only rise if you both say so.</p>${later}</div>`);
+    if (night) {
+      const to = LEVELS[Math.min(LEVELS.length - 1, night.to)];
+      const act = night.back === 'next' ? (night.to >= ACT_HEATS()[2] ? 2 : 1) : null;
+      return shell(`<div class="center">${HM_NIGHT.vote(act, to.name, to.emoji)}
+        <button class="btn" data-a="stake" data-val="up" data-deal="${deal}" data-as="${me}">Play at ${esc(to.name)} ${to.emoji}</button>
+        <button class="btn ghost" data-a="stake" data-val="stay" data-deal="${deal}" data-as="${me}">Keep them where they are</button>${later}</div>`);
+    }
     const nx = LEVELS[Math.min(LEVELS.length - 1, S.lvl + 1)];
     shell(`<div class="center"><p class="kicker">Secret vote</p><div class="big">🌡️</div><h2>Raise the stakes?</h2>
       <p class="muted">Next game’s forfeits would be <b>${esc(nx.name)} ${nx.emoji}</b>. You unlocked it with ${S.heatPoints} heat points. Both players must agree.</p>
@@ -1174,6 +1387,7 @@
       <button class="btn ghost" data-a="stake" data-val="stay" data-deal="${deal}" data-as="${me}">Keep them here</button>${later}</div>`);
   }
   function final() {
+    if (S.night && S.night.on) return nightFinal();
     const h = S.players.h.wins, g = S.players.g.wins;
     const champ = h === g ? 'It’s a tie — everybody wins tonight.' : `${esc(nm(h > g ? 'h' : 'g'))} is tonight’s champion 🏆`;
     shell(`<div class="center"><p class="kicker">${S.cuddled ? 'Winding down' : 'Final score'}</p><div class="big">${S.cuddled ? '💛' : '🏆'}</div>
@@ -1234,8 +1448,14 @@
   }
   function cleanState(s) {
     s = scrub(s, 0);
-    const PH = ['lobby', 'setup', 'menu', 'rules', 'play', 'result', 'forfeit', 'stakes', 'final', 'dice'];
+    const PH = ['lobby', 'setup', 'menu', 'rules', 'play', 'result', 'forfeit', 'stakes', 'final', 'dice', 'interlude'];
     if (!PH.includes(s.phase)) s.phase = 'lobby';
+    if (s.night && s.night.on) {
+      s.night.score = { h: num(s.night.score && s.night.score.h), g: num(s.night.score && s.night.score.g) };
+      s.night.idx = Math.max(0, num(s.night.idx) | 0);
+      s.night.cap = Math.max(0, Math.min(LEVELS.length - 1, num(s.night.cap) || LEVELS.length - 2));
+      if (!Array.isArray(s.night.plan) || !s.night.plan.every(p => p && Object.hasOwn(GAMES, p.id))) { s.night = { on: 0 }; if (s.phase === 'interlude') s.phase = 'menu'; }
+    }
     ['v', 'played', 'pausedLeft'].forEach(k => { s[k] = num(s[k]); });
     s.lvl = Math.max(0, Math.min(LEVELS.length - 1, num(s.lvl) | 0));
     if (!Array.isArray(s.rules)) s.rules = [];
@@ -1279,7 +1499,7 @@
     if (b.dataset.local) return local(b.dataset.local, b);
     const a = { a: b.dataset.a };
     ['i'].forEach(k => { if (b.dataset[k] != null) a[k] = +b.dataset[k]; });
-    ['val', 'id', 'l', 'p', 'k', 'deal', 'rid'].forEach(k => { if (b.dataset[k] != null) a[k] = b.dataset[k]; });
+    ['val', 'id', 'l', 'p', 'k', 'deal', 'rid', 'cap'].forEach(k => { if (b.dataset[k] != null) a[k] = b.dataset[k]; });
     if (b.dataset.flipback) a.flipback = true;
     if (b.dataset.as && mode === 'solo') a.as = b.dataset.as;
     if (a.a === 'playlist' || a.a === 'bonus') a.as = soloWho();
@@ -1343,6 +1563,7 @@
       case 'who': draft.name = b.dataset.n; draft.sex = b.dataset.s; return render();
       case 'sex': draft.sex = b.dataset.s; return render();
       case 'no': { const v = b.dataset.v; draft.nos = draft.nos.includes(v) ? draft.nos.filter(x => x !== v) : draft.nos.concat(v); return render(); }
+      case 'nightXxx': nightXxx = !nightXxx; return render();
       case 'ready': {
         const el = document.getElementById('nm'); const name = (el.value || '').trim();
         if (!name) { el.focus(); flash('Add your name first'); return; }
@@ -1360,7 +1581,8 @@
   window.addEventListener('pageshow', () => document.body.classList.remove('covered'));
 
   window.__hm = { get S() { return S; }, get me() { return me; }, GAMES, doAct: x => doAct(x), render: () => render(), deal: (k, L) => dealForfeit(k, L), get rt() { return rt; },
-    ALIASES, DUPES, resolveId, special: (kind, lv, who) => specialCard({ kind, lv, for: who || 'g' }), toast: (f, k) => toast(f, k), register: (id, G, src) => register(id, G, src || 'test'), migrate: s => migrateSave(s), load: k => load(k) }; // test hooks
+    ALIASES, DUPES, resolveId, special: (kind, lv, who) => specialCard({ kind, lv, for: who || 'g' }), toast: (f, k) => toast(f, k), register: (id, G, src) => register(id, G, src || 'test'), migrate: s => migrateSave(s), load: k => load(k),
+    nightBuild: c => buildNightPlan(c), nightState: () => clone(S && S.night) }; // test hooks
   setInterval(() => {
     const G = S?.phase === 'play' && GAMES[S.gameId];
     if (G?.tick && S.g && !S.g.winner && !S.paused) G.tick(S.g);
