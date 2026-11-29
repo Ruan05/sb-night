@@ -6,7 +6,7 @@
   document.body.dataset.heat = 'flirty';
   const app = document.getElementById('app');
   const join = new URLSearchParams(location.search).has('join');
-  const engines = ['content','forfeits','sexed','rtgames','games2','games3','worms','arcade','camera-prompts','evening-deck',
+  const engines = ['content','forfeits','sexed','rtgames','games2','games3','worms','arcade','camera-prompts','evening-deck','pose-cards',
     'table-games','sports','word-bank','word-cards','micro-arena','net','game'];
   const hadSession = key => { try { return !!JSON.parse(localStorage.getItem(key)); } catch (_) { return false; } };
   const play = document.createElement('template');

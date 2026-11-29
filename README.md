@@ -1,6 +1,6 @@
 # Couple Games · local candidate
 
-Includes Hot Moves and Slow Burn, with 35 original browser games in Hot Moves. Commercial game packages are outside this archive. The primary artwork was generated for this candidate and optimized for mobile transfer.
+Includes Hot Moves and Slow Burn, with 35 original browser games in Hot Moves. Commercial game packages are outside this archive. The arcade cover and ten faceless pose illustrations were generated for the candidate and optimized for mobile transfer. The pose illustrations follow the other Codex chat’s redrawn art. The original photo references are outside the app and archive.
 
 ## Open locally
 
@@ -26,6 +26,7 @@ npx playwright install webkit chromium
 node candidate-v5.mjs
 node candidate-realtime.mjs
 node points-v51.mjs
+node poses-v51.mjs
 ```
 
 The candidate is a local preview. Release, physical-device timing and Wi-Fi acceptance are separate steps.

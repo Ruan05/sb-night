@@ -1,0 +1,50 @@
+.pose-card {
+  width: min(100%, 21rem);
+  margin: .85rem auto;
+  border: 1px solid #945b5f;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #2b1723;
+  color: #ffe4d2;
+  text-align: left;
+}
+.pose-art {
+  display: grid;
+  place-items: center;
+  margin: .55rem .55rem 0;
+  border: 1px solid #75464e;
+  border-radius: .65rem .65rem .25rem .25rem;
+  background: radial-gradient(ellipse at 50% 47%, #5c333e, #331c29 76%);
+}
+.pose-art img {
+  display: block;
+  width: min(100%, 14rem);
+  height: auto;
+}
+.pose-card figcaption { padding: .65rem .9rem .85rem; }
+.pose-card figcaption strong {
+  display: block;
+  font: 500 1.35rem/1.1 Georgia, serif;
+}
+.pose-card figcaption span {
+  display: block;
+  margin-top: .3rem;
+  color: #f7d5c5;
+  font-size: .86rem;
+  line-height: 1.4;
+}
+.pose-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .25rem .65rem;
+}
+.pose-actions .btn { width: auto; min-height: 44px; margin-block: 0; }
+.pose-actions .btn:focus-visible, .pose-trigger:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.pose-screen > h2 { margin-block: .5rem .25rem; }
+.pose-screen > .fine { margin-block: .65rem; }
+.pose-screen > .btn { margin-block: .5rem .25rem; }

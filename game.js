@@ -274,6 +274,11 @@
   const byMedia = kind => kind === 'photo' || kind === 'video';
   const mediaReady = kind => !S.noStakes && !nos().has('photos') && !nos().has(kind);
   const requests = () => Object.keys(SPECIAL).filter(kind => !byMedia(kind) || mediaReady(kind));
+  const poseReady = F => !!(F && !F.tie && !F.request && !F.rewardBy && !S.timer && !neutral()
+    && (F.lv ?? S.lvl) >= 2 && mediaReady('photo') && !nos().has('strip')
+    && S.players[F.for]?.name?.trim().toLowerCase() === 'anna'
+    && S.players[F.by]?.name?.trim().toLowerCase() === 'ruan'
+    && !byMedia(F.kind));
   function moment(doer, sec) {
     if (neutral() || (S?.phase === 'play' && GAMES[S.gameId]?.rt)) return '';
     const L = S.lvl, acts = DECK.dice.act[L].filter(x => !(nos().has('oral') && /suck|lick/i.test(x)));
@@ -366,11 +371,12 @@
     S.phase = 'result'; S.timer = null;
   }
 
-  const NONIDEMPOTENT = ['start', 'playlist', 'bonus', 'pointsPrize', 'pointsHeat', 'backplay', 'choose', 'maxdare', 'specialVote', 'skip', 'done', 'swap', 'cool', 'cuddle', 'finish', 'menu', 'mv', 'go'];
+  const NONIDEMPOTENT = ['start', 'playlist', 'bonus', 'pointsPrize', 'pointsHeat', 'poseOpen', 'poseVote', 'poseNext', 'poseBack', 'backplay', 'choose', 'maxdare', 'specialVote', 'skip', 'done', 'swap', 'cool', 'cuddle', 'finish', 'menu', 'mv', 'go'];
   function act(from, a) {
     if (!S || (S.paused && !['resume', 'swap', 'cool', 'cuddle', 'skip', 'rtEnd', 'backplay'].includes(a.a))) return;
     if (a.sv != null && a.sv !== S.v && NONIDEMPOTENT.includes(a.a) && !(a.a === 'mv' && S.gameId && GAMES[S.gameId].simul)) return;
     const P = S.players[from], F = S.forfeit;
+    if ((F?.poseOffer || F?.pose != null) && ['choose','maxdare','bonus','specialVote','timer','double','mercy'].includes(a.a)) return;
     switch (a.a) {
       case 'setup':
         if (S.phase !== 'setup' || P.ready) return;
@@ -435,6 +441,24 @@
         if (S.phase !== 'result' || !F?.bonus || F.dbl || F.request || from !== F.by) return;
         if (F.bonus.tag && (S.lvl < 2 || nos().has(F.bonus.tag))) return;
         F.request = { kind: 'bonus', level: S.lvl };
+        break;
+      case 'poseOpen':
+        if (!['result','forfeit'].includes(S.phase) || !poseReady(F) || from !== F.for || F.poseOffer === 'vote' || F.pose != null) return;
+        F.poseOffer = mode === 'solo' && lastHolder !== F.for && S.phase === 'result' ? 'ask' : 'vote';
+        break;
+      case 'poseVote':
+        if (F?.poseOffer !== 'vote' || from !== F.by || !poseReady(F)) return;
+        delete F.poseOffer;
+        if (a.val === 'yes') F.pose = PoseCards.pick(rnd,F.lastPose);
+        else S.notice = 'Photo alternative passed.';
+        break;
+      case 'poseNext':
+      case 'poseBack':
+        if (a.a === 'poseBack' && F?.poseOffer === 'ask' && from === F.for) { delete F.poseOffer; break; }
+        if (!F || from !== F.for || F.pose == null || !poseReady(F)) return;
+        F.lastPose = F.pose;
+        if (a.a === 'poseBack') delete F.pose;
+        else F.pose = PoseCards.pick(rnd,F.lastPose);
         break;
       case 'maxdare': {
         if (S.paused || S.phase !== 'result' || !F || F.tie || from !== F.by || F.request || F.dbl) return;
@@ -502,13 +526,16 @@
       case 'swap':
         S.paused = false;
         if (!F || (S.phase !== 'forfeit' && S.phase !== 'result')) break;
+        if (F.poseOffer || F.pose != null) { delete F.poseOffer; delete F.pose; break; }
         if (F.tie) F.chosen = tieCard(S.lvl);
         else if (S.phase === 'forfeit') F.chosen = redeal(F);
         S.timer = null; break;
       case 'done':
-        if (S.phase === 'forfeit' || (S.phase === 'result' && F && F.tie)) {
+        if (F?.poseOffer) return;
+        if (S.phase === 'forfeit' || (S.phase === 'result' && F && (F.tie || F.pose != null))) {
+          if (F.pose != null && from !== F.for) return;
           S.timer = null; S.notice = '';
-          if (F.chosen && F.chosen.r) { S.rules = S.rules || []; S.rules.push({ t: F.chosen.r, night: !!F.chosen.night, at: S.played, until: S.played + (F.chosen.n || 1) }); }
+          if (F.pose == null && F.chosen && F.chosen.r) { S.rules = S.rules || []; S.rules.push({ t: F.chosen.r, night: !!F.chosen.night, at: S.played, until: S.played + (F.chosen.n || 1) }); }
           leaveForfeit();
         } else return;
         break;
@@ -530,6 +557,7 @@
       case 'resume': if (!S.paused) return; S.paused = false; if (S.g?.wordPause) { S.g.started += Date.now() - S.g.wordPause; delete S.g.wordPause; } if (S.timer) S.timer.end = Date.now() + S.pausedLeft; break;
       case 'cool':
         S.paused = false; S.lvl = Math.max(0, S.lvl - 1); S.rules = []; S.notice = 'Stakes lowered a notch 🧊';
+        if (F) { delete F.pose; delete F.poseOffer; }
         if (F?.rewardBy && !F.chosen) leaveForfeit();
         else if (F && !F.tie && S.phase === 'result') { F.request = null; F.lv = S.lvl; F.choices = dealForfeit(F.for); }
         else if (F && S.phase === 'forfeit' && !F.tie) {
@@ -557,6 +585,14 @@
     delete s.players.h.media; delete s.players.g.media; delete s.players.h.noStakes; delete s.players.g.noStakes; if (s.g) delete s.g.arena;
     if (s.g && GAMES[s.gameId] && GAMES[s.gameId].view) GAMES[s.gameId].view(s.g, 'g');
     if (s.g && s.gameId === 'rps' && !(s.g.p.h && s.g.p.g)) s.g.p.h = s.g.p.h ? 'x' : null;
+    if (s.forfeit) {
+      s.forfeit.poseAllowed = poseReady(S.forfeit);
+      if (s.forfeit.for !== 'g' && s.forfeit.pose != null) {
+        delete s.forfeit.pose;
+        s.forfeit.poseWaiting = true;
+      }
+      delete s.forfeit.lastPose;
+    }
     if (s.forfeit && !s.forfeit.tie && !s.forfeit.chosen) {
       s.forfeit.special = requests();
       if (s.forfeit.by === 'h') s.forfeit.choices = null;
@@ -595,6 +631,8 @@
     if (S.phase === 'stakes') return S.stakes.h == null ? 'h' : 'g';
     if (S.phase === 'menu') return S.chooser;
     if (S.phase === 'dice') return S.dd.h == null ? 'h' : 'g';
+    if (S.forfeit?.poseOffer) return S.forfeit.poseOffer === 'ask' ? S.forfeit.for : S.forfeit.by;
+    if (S.forfeit?.pose != null) return S.forfeit.for;
     if (S.phase === 'result' && S.forfeit && !S.forfeit.tie) return S.forfeit.request ? S.forfeit.for : S.forfeit.by;
     if (S.phase === 'forfeit' && S.forfeit && !S.forfeit.tie) return S.forfeit.for;
     if (S.phase === 'play' && S.g) {
@@ -606,6 +644,7 @@
     return 'h';
   }
   function soloSecret() {
+    if (S.forfeit?.poseOffer || S.forfeit?.pose != null) return true;
     return S.phase === 'setup' || S.phase === 'stakes' ||
       (S.phase === 'result' && S.forfeit && !S.forfeit.tie && !S.forfeit.chosen) ||
       (S.phase === 'play' && (GAMES[S.gameId]?.secretTurn || S.gameId === 'rps' || S.gameId === 'ship' || (S.gameId === 'quiz' && !S.g.reveal)) && !S.g.winner);
@@ -755,6 +794,26 @@
     const F = S.forfeit;
     const head = S.notice ? `<p class="notice">${esc(S.notice)}</p>` : '';
     const skip = '<button class="btn link" data-a="skip">Skip forfeit</button>';
+    const recipient = mode === 'solo' || me === F.for;
+    const offer = recipient && (mode === 'solo' || bus?.isHost ? poseReady(F) : F.poseAllowed)
+      ? `<button class="btn ghost pose-trigger" data-a="poseOpen" data-as="${F.for}">Offer a nude-photo alternative</button>`
+      : '';
+    if (F.poseOffer === 'ask') return shell(`<div class="center"><h2>Offer a photo alternative?</h2>
+      <button class="btn" data-a="poseOpen" data-as="${F.for}">Ask ${esc(nm(F.by))}</button>
+      <button class="btn ghost" data-a="poseBack" data-as="${F.for}">Keep the dare</button></div>`);
+    if (F.poseOffer === 'vote') {
+      const canVote = mode === 'solo' || me === F.by;
+      return shell(`<div class="center"><h2>Photo alternative</h2>
+        <p class="muted">${canVote ? esc(nm(F.for)) + ' offered a private photo. Accept to show them a pose.' : 'Waiting for your partner to answer.'}</p>
+        ${canVote ? `<button class="btn" data-a="poseVote" data-val="yes" data-as="${F.by}">Accept alternative</button>
+          <button class="btn ghost" data-a="poseVote" data-val="no" data-as="${F.by}">Keep the dare</button>` : ''}${skip}</div>`);
+    }
+    if (F.pose != null && recipient) return shell(`<div class="center pose-screen"><h2>Your photo pose</h2>
+      ${PoseCards.render(F.pose)}<p class="fine">Use your own camera if you both agree on what to show and whether to send or keep it.</p>
+      <button class="btn" data-a="done" data-as="${F.for}">Finish forfeit</button>
+      <div class="pose-actions"><button class="btn link" data-a="poseNext" data-as="${F.for}">Another pose</button>
+      <button class="btn link" data-a="poseBack" data-as="${F.for}">Back to the dare</button>${skip}</div></div>`, 'pop');
+    if (F.poseWaiting || F.pose != null) return shell(`<div class="center"><h2>Your partner is viewing a pose</h2>${skip}</div>`);
     if (F.request) {
       const { kind, level } = F.request, label = kind === 'bonus' ? F.bonus.label + ' challenge' : SPECIAL[kind].label;
       const mine = mode === 'solo' || me === F.for;
@@ -771,12 +830,12 @@
         <h2>${F.tie ? 'Both of you' : `${esc(nm(doer))}, ${esc(nm(F.by))} chose this for you`}</h2>
         <div class="card">${esc(F.chosen.t)}</div>${timerHtml(F.chosen)}
         ${['photo', 'video'].includes(F.kind) ? '<p class="fine">Use your own camera only if you both still agree. Decide together whether to keep it.</p>' : ''}
-        <button class="btn" data-a="done">Done ✓</button>${skip}
+        <button class="btn" data-a="done">Done ✓</button>${offer}${skip}
         ${!F.tie && (mode === 'solo' || me === doer) ? `<button class="btn link" data-a="swap" data-as="${doer}">Swap forfeit ↻</button>` : ''}</div>`, 'pop');
     }
     const mercyBtn = S.players[F.for].mercy && !F.dbl ? `<button class="btn ghost" data-a="mercy" data-as="${F.for}">🛡️ ${esc(nm(F.for))}: use Mercy shield</button>` : '';
     const dblBtn = mercyBtn + (!F.dbl ? `<button class="btn ghost dbl" data-a="double" data-as="${F.for}">🎲 ${esc(nm(F.for))}: Double or nothing?</button><p class="fine">Dice duel. Win = no forfeit. Lose = same heat, double time.</p>` : '');
-    if (mode !== 'solo' && me !== F.by) return shell(`<div class="center">${head}<div class="big">😈</div><h2>${esc(nm(F.by))} won</h2><p class="muted">…and is choosing your forfeit.</p>${dblBtn}${skip}</div>`);
+    if (mode !== 'solo' && me !== F.by) return shell(`<div class="center">${head}<div class="big">😈</div><h2>${esc(nm(F.by))} won</h2><p class="muted">…and is choosing your forfeit.</p>${offer}${dblBtn}${skip}</div>`);
     const offers = mode === 'duo' && me === 'g' ? F.special || ['act','touch','next','wild'] : requests();
     const media = offers.filter(byMedia);
     shell(`<div class="center">${head}<p class="kicker">You won 🏆${F.dbl ? ' · DOUBLE' : ''} · +3 pts</p><h2>Pick ${esc(nm(F.for))}’s forfeit</h2><p class="muted">They’ll only see the prompt you choose.</p>
@@ -784,7 +843,7 @@
       ${F.choices.map((x, i) => `<button class="opt" data-a="choose" data-i="${i}" data-as="${F.by}">${esc(x.t)}</button>`).join('')}
       ${F.dbl ? '' : `<div class="seg">${offers.map(kind => `<button class="chip hot" data-a="maxdare" data-val="${kind}" data-as="${F.by}">${SPECIAL[kind].icon} Request ${SPECIAL[kind].label.toLowerCase()}</button>`).join('')}</div>
         ${media.length ? `<details class="camera-max"><summary>Max-heat camera prompts</summary><div class="seg">${media.map(kind => `<button class="chip hot" data-a="maxdare" data-val="${kind}" data-i="1" data-as="${F.by}">${SPECIAL[kind].icon} Max-heat ${kind}</button>`).join('')}</div></details>` : ''}`}
-      ${mode === 'solo' ? dblBtn : ''}${skip}</div>`, 'pop');
+      ${offer}${mode === 'solo' ? dblBtn : ''}${skip}</div>`, 'pop');
   }
   function dice() {
     const F = S.forfeit, dd = S.dd, D = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
