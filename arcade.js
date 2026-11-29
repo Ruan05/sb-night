@@ -524,7 +524,7 @@
         hud.innerHTML = `<span class="on">🔴 ${esc(nm('h'))} ${P.h.bl.length - 1}${P.h.dead ? ' 💥' : ''}</span><span>⏱ ${Math.ceil(ck.left() / 1000)}s</span><span class="on">${P.g.dead ? '💥 ' : ''}${P.g.bl.length - 1} ${esc(nm('g'))} 🟡</span>`;
       }
       lf.loop(draw);
-      return { onPeer, destroy() { lf.kill(); } };
+      return { onPeer, peek: () => P, destroy() { lf.kill(); } };
     },
   };
 
