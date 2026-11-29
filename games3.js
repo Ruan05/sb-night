@@ -138,32 +138,33 @@
   }
 
   // ======================= LANE RUSH (3-lane runner) =======================
-  const TOP = 2.2, RAMP = 5, PU = { mag: ['🧲', 480, '#ff3b5c'], jet: ['🚀', 360, '#ff9f1c'], sh: ['🛡️', 0, '#3ec8ff'], x2: ['2×', 600, '#ffd23f'], fire: ['🔥', 0, '#ff2d55'] };
+  const TOP = 2.2, RAMP = 5, PU = { mag: ['🧲', 480, '#ff3b5c'], jet: ['🚀', 360, '#ff9f1c'], sh: ['🛸', 0, '#3ec8ff'], x2: ['2×', 600, '#ffd23f'], snik: ['👟', 420, '#7dff5a'], mys: ['🎁', 0, '#b78cff'], fire: ['🔥', 0, '#ff2d55'] };
   const laneRush = {
-    name: 'Lane Rush', emoji: '🏃', desc: 'Dodge trains, jump barriers and collect power-ups. Challenge speeds up the course.', rt: true,
+    name: 'Lane Rush', emoji: '🏃', desc: '3-lane dash: dodge parked and express trains, jump or slide barriers, grab sneakers, hoverboards and mystery boxes.', rt: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { nm } = H();
       const challenge = X.g.format === 'challenge', courseEnd = challenge ? 4700 : 3400;
       return race(el, X, {
         dur: raceDuration(X.g.format), aspect: 1.35, soloAspect: 1.5, crashCost: 60, scoreStep: 50,
-        help: 'Swipe ←/→ to switch lanes, tap or swipe ↑ to jump, swipe ↓ to slide. Ramps lead onto train roofs. 💖 in a row build a combo. 🔥 = dare for your partner.',
+        help: 'Swipe ←/→ lanes, tap/↑ jump, ↓ slide. ⚠️ express trains come at you — hop lanes early. Ramps lead onto train roofs. 👟 high jumps · 🛸 saves one crash · 🎁 mystery box · race points update every three seconds.',
         soloHelp: 'Top half: 🟡 · bottom half: 🔴. In your half: swipe ←/→ lanes, tap/↑ jump, ↓ slide.',
         world(rand) {
-          const obs = [], hearts = [], pw = [], sky = [];
+          const obs = [], hearts = [], pw = [], sky = [], mtr = [];
           const line = (l, z0, n, gap, y, on) => { for (let i = 0; i < n; i++) hearts.push({ l, z: z0 + i * gap, y, on }); };
-          const pickPU = () => { const r = rand(); return r < 0.3 ? 'mag' : r < 0.55 ? 'sh' : r < 0.8 ? 'x2' : 'jet'; };
+          const pickPU = () => { const r = rand(); return r < 0.3 ? 'mag' : r < 0.5 ? 'snik' : r < 0.68 ? 'sh' : r < 0.86 ? 'x2' : 'jet'; };
           let z = 34;
           for (let i = 0; z < courseEnd; i++) {
             const gap = 14 + rand() * 8 - Math.min(5, i * 0.04) - (challenge ? 3 : 0);
             const r = rand(), free = Math.floor(rand() * 3);
             let adv = gap;
-            if (i < 2 || r < 0.38) { // barrier row: low hurdles (jump) and overhead bars (slide)
+            if (i < 2 || r < 0.38) { // barrier row: hurdles (jump), overhead bars (slide) and half-height blocks (jump OR slide)
               for (let l = 0; l < 3; l++) {
                 if (l === free) continue;
                 const t = rand();
-                if (t < 0.45) { obs.push({ l, z, t: 'low' }); if (rand() < 0.5) { hearts.push({ l, z: z - 2.5, y: 1.3 }, { l, z, y: 2.0 }, { l, z: z + 2.5, y: 1.3 }); } }
-                else if (t < 0.88) obs.push({ l, z, t: 'bar' });
+                if (t < 0.4) { obs.push({ l, z, t: 'low' }); if (rand() < 0.5) { hearts.push({ l, z: z - 2.5, y: 1.3 }, { l, z, y: 2.0 }, { l, z: z + 2.5, y: 1.3 }); } }
+                else if (t < 0.66) obs.push({ l, z, t: 'bar' });
+                else obs.push({ l, z, t: 'mid' });
               }
               line(free, z - 6, 4, 3, 0.6);
             } else if (r < 0.8) { // trains: switch lanes, or run up a ramp onto the roof
@@ -176,16 +177,22 @@
               }
               line(free, z - 4, Math.max(3, Math.floor(maxLen / 3)), 3, 0.6);
               adv = maxLen + gap;
+              // an express train barrels down one lane toward the runner — watch for the warning
+              if (i > 6 && rand() < 0.16) {
+                const l = Math.floor(rand() * 3);
+                mtr.push({ l, z: z + 68, len: 7 + Math.floor(rand() * 5), mv: -(0.22 + rand() * 0.1) * (challenge ? 1.2 : 1) });
+              }
             } else { // mixed: a train in one lane plus a hurdle or bar in another
               const others = [0, 1, 2].filter(l => l !== free), tl = others[Math.floor(rand() * 2)], ol = others.find(l => l !== tl);
               const len = 12 + Math.floor(rand() * 10), ramp = rand() < 0.6;
               obs.push({ l: tl, z, t: 'train', len, ramp });
               if (ramp) line(tl, z + 1.5, Math.floor(len / 2.6), 2.5, TOP + 0.6, z);
-              obs.push({ l: ol, z: z + Math.floor(len / 2), t: rand() < 0.5 ? 'low' : 'bar' });
+              obs.push({ l: ol, z: z + Math.floor(len / 2), t: rand() < 0.5 ? 'low' : rand() < 0.5 ? 'bar' : 'mid' });
               line(free, z - 4, 5, 3, 0.6);
               adv = len + gap;
             }
-            if (rand() < 0.24) pw.push({ l: free, z: z + 4, t: pickPU() });
+            if (rand() < 0.22) pw.push({ l: free, z: z + 4, t: pickPU() });
+            if (rand() < 0.06) pw.push({ l: free, z: z + 5.5, t: 'mys' });
             if (rand() < 0.045) pw.push({ l: free, z: z + 7.5, t: 'fire' });
             z += adv;
           }
@@ -193,23 +200,24 @@
           for (let zz = 40, l = 1; zz < courseEnd; zz += 2.6) { if (rand() < 0.08) l = clamp(l + (rand() < 0.5 ? -1 : 1), 0, 2); sky.push({ l, z: zz }); }
           const byZ = (a, b) => a.z - b.z;
           obs.sort(byZ); hearts.sort(byZ); pw.sort(byZ);
-          return { obs, hearts, pw, sky };
+          return { obs, hearts, pw, sky, mtr, tickF: 0 };
         },
-        player: () => ({ lane: 1, x: 1, y: 0, vy: 0, z: 0, v: 0.3, fl: 0, score: 0, crashes: 0, inv: 0, hearts: 0, got: {}, sl: 0, jet: 0, mag: 0, x2: 0, sh: 0, cb: 0, cbt: 99, m: 1 }),
+        player: () => ({ lane: 1, x: 1, y: 0, vy: 0, z: 0, v: 0.3, fl: 0, score: 0, crashes: 0, inv: 0, hearts: 0, got: {}, sl: 0, jet: 0, mag: 0, x2: 0, snik: 0, sh: 0, cb: 0, cbt: 99, m: 1 }),
         input(p, kind, e) {
           if (kind !== 'up' || e.cancel) return;
           const ax = Math.abs(e.dx), ay = Math.abs(e.dy);
           if (ax > 24 && ax > ay) p.lane = clamp(p.lane + (e.dx > 0 ? 1 : -1), 0, 2);
           else if (ay > 24 && e.dy > 0) { if (p.jet <= 0) { p.sl = 38; if (p.y > p.fl + 0.05) p.vy = -0.32; } }
-          else if (p.jet <= 0 && p.y <= p.fl + 0.03) { p.vy = 0.245; p.sl = 0; }
+          else if (p.jet <= 0 && p.y <= p.fl + 0.03) { p.vy = p.snik > 0 ? 0.36 : 0.245; p.sl = 0; }
         },
         step(p, k, W, frame, api) {
+          if (W.mtr && W.mtr.length && W.tickF !== frame) { W.tickF = frame; for (const m of W.mtr) { if (!m.done) { m.z += m.mv; if (m.z + m.len < p.z - 30) m.done = 1; } } }
           p.v = ((challenge ? 0.37 : 0.3) + Math.min(0.32, frame * 0.0001)) * (p.jet > 0 ? 1.15 : 1);
           p.z += p.v;
           const mul = p.x2 > 0 ? 2 : 1;
           p.score += p.v * 0.5 * mul;
           p.x += (p.lane - p.x) * 0.3;
-          for (const t of ['sl', 'mag', 'x2']) if (p[t] > 0) p[t]--;
+          for (const t of ['sl', 'mag', 'x2', 'snik']) if (p[t] > 0) p[t]--;
           if (p.jet > 0 && --p.jet === 0) p.inv = Math.max(p.inv, 60);
           if (++p.cbt > 50) { p.cb = 0; p.m = 1; }
           tickPops(p);
@@ -218,13 +226,14 @@
             if (p.sh) { p.sh = 0; p.inv = 60; pop(p, '🛡️ Shield saved you!', '#3ec8ff'); return; }
             p.cb = 0; p.m = 1; api.crash(k);
           };
-          // ground height: track, ramp or train roof
+          // ground height: track, ramp, train roof (static + express trains)
           let fl = 0;
           for (const ob of W.obs) {
             if (ob.z - RAMP > p.z) break;
             if (ob.t !== 'train' || p.z > ob.z + ob.len || Math.abs(p.x - ob.l) >= 0.5) continue;
             if (p.z >= ob.z) fl = TOP; else if (ob.ramp) fl = Math.max(fl, (p.z - ob.z + RAMP) / RAMP * TOP);
           }
+          if (W.mtr) for (const m of W.mtr) { if (!m.done && p.z >= m.z && p.z <= m.z + m.len && Math.abs(p.x - m.l) < 0.5) fl = Math.max(fl, TOP); }
           p.fl = fl;
           if (p.jet > 0) { p.y += (3.6 - p.y) * 0.08; p.vy = 0; if (p.y < fl) p.y = fl; }
           else {
@@ -237,6 +246,7 @@
             if (ob.t === 'train' || Math.abs(ob.z - p.z) > 0.6 || Math.abs(p.x - ob.l) >= 0.45) continue;
             if (ob.t === 'low' && p.y < 0.9) hit();
             if (ob.t === 'bar' && !(p.sl > 0) && p.y < 2.0) hit();
+            if (ob.t === 'mid' && p.y < 0.9 && !(p.sl > 0)) hit();
           }
           // hearts (+ combo multiplier)
           const grab = () => {
@@ -261,8 +271,13 @@
             if (Math.abs(u.z - p.z) < 1 && Math.abs(p.x - u.l) < 0.5 && (p.y < 3 || p.mag > 0)) {
               p.got['p' + i] = 1;
               if (u.t === 'fire') { pop(p, '🔥 Dare sent!', '#ff2d55'); X.event(`🔥 ${nm(k)} grabbed the fire! ${H().moment(H().other(k), 10)}`); }
-              else if (u.t === 'sh') { p.sh = 1; pop(p, '🛡️ Shield', '#3ec8ff'); }
-              else { p[u.t] = PU[u.t][1]; if (u.t === 'jet') { p.sl = 0; p.vy = 0; } pop(p, `${PU[u.t][0]} ${u.t === 'x2' ? 'Double score' : u.t === 'mag' ? 'Magnet' : 'Jetpack'}`, PU[u.t][2]); }
+              else if (u.t === 'sh') { p.sh = 1; pop(p, '🛸 Hoverboard', '#3ec8ff'); }
+              else if (u.t === 'mys') {
+                const pool = ['mag', 'snik', 'x2', 'sh', 'jet'], pick = pool[Math.floor(Math.random() * pool.length)];
+                if (pick === 'sh') p.sh = 1; else { p[pick] = PU[pick][1]; if (pick === 'jet') { p.sl = 0; p.vy = 0; } }
+                pop(p, `🎁 ${PU[pick][0]} ${pick === 'x2' ? 'Double score' : pick === 'mag' ? 'Magnet' : pick === 'snik' ? 'Super sneakers' : pick === 'jet' ? 'Jetpack' : 'Hoverboard'}!`, PU[pick][2]);
+              }
+              else { p[u.t] = PU[u.t][1]; if (u.t === 'jet') { p.sl = 0; p.vy = 0; } pop(p, `${PU[u.t][0]} ${u.t === 'x2' ? 'Double score' : u.t === 'mag' ? 'Magnet' : u.t === 'snik' ? 'Super sneakers' : 'Jetpack'}`, PU[u.t][2]); }
             }
           }
         },
@@ -322,15 +337,41 @@
             } else {
               if (d0 < -1) continue;
               items.push({ d: d0, draw: () => {
-                const lo = ob.t === 'low', y0 = lo ? 0.25 : 1.25, y1 = lo ? 0.85 : 1.9;
+                const lo = ob.t === 'low', mid = ob.t === 'mid', y0 = lo ? 0.25 : mid ? 0.55 : 1.25, y1 = lo ? 0.85 : mid ? 1.05 : 1.9;
                 const pl = proj(ob.l - 0.42, d0, 0), pr = proj(ob.l + 0.42, d0, 0), tl = proj(ob.l - 0.42, d0, y1), tr = proj(ob.l + 0.42, d0, y1), bl = proj(ob.l - 0.42, d0, y0);
                 const s = pl[2];
                 ctx.fillStyle = '#ddd'; ctx.fillRect(pl[0] - 2 * s, tl[1], 4 * s, pl[1] - tl[1]); ctx.fillRect(pr[0] - 2 * s, tr[1], 4 * s, pr[1] - tr[1]);
                 const bw = pr[0] - pl[0], bh = bl[1] - tl[1], n = 6;
-                for (let i = 0; i < n; i++) { ctx.fillStyle = i % 2 ? (lo ? '#fff' : '#111') : (lo ? '#ff3b30' : '#ffd23f'); ctx.fillRect(pl[0] + bw * i / n, tl[1], bw / n + 0.5, bh); }
-                ctx.shadowColor = lo ? '#ff3b30' : '#ffd23f'; ctx.shadowBlur = 10; ctx.strokeStyle = ctx.shadowColor; ctx.lineWidth = 1.5; ctx.strokeRect(pl[0], tl[1], bw, bh); ctx.shadowBlur = 0;
+                const hi = mid ? '#ff9f1c' : lo ? '#ff3b30' : '#ffd23f', dk = mid || lo ? '#fff' : '#111';
+                for (let i = 0; i < n; i++) { ctx.fillStyle = i % 2 ? dk : hi; ctx.fillRect(pl[0] + bw * i / n, tl[1], bw / n + 0.5, bh); }
+                ctx.shadowColor = hi; ctx.shadowBlur = 10; ctx.strokeStyle = hi; ctx.lineWidth = 1.5; ctx.strokeRect(pl[0], tl[1], bw, bh); ctx.shadowBlur = 0;
               } });
             }
+          }
+          if (W.mtr) for (const m of W.mtr) {
+            if (m.done) continue;
+            const d0 = m.z - p.z; if (d0 > 62) continue;
+            const d1 = m.z + m.len - p.z; if (d1 < -1) continue;
+            items.push({ d: Math.max(d0, -0.85), draw: () => {
+              const l = m.l, a = Math.max(d0, -0.85), b = Math.min(d1, 60);
+              const nl = proj(l - 0.45, a, 0), nr = proj(l + 0.45, a, 0), ntl = proj(l - 0.45, a, TOP), ntr = proj(l + 0.45, a, TOP);
+              const fl_ = proj(l - 0.45, b, 0), fr = proj(l + 0.45, b, 0), ftl = proj(l - 0.45, b, TOP), ftr = proj(l + 0.45, b, TOP);
+              quad([ntl, ntr, ftr, ftl], '#4a1016');
+              ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ntl[0], ntl[1]); ctx.lineTo(ftl[0], ftl[1]); ctx.moveTo(ntr[0], ntr[1]); ctx.lineTo(ftr[0], ftr[1]); ctx.stroke();
+              if (d0 > -0.85) { // front face with headlights
+                const fw = nr[0] - nl[0], fh = nl[1] - ntl[1];
+                ctx.fillStyle = '#c6222a'; ctx.shadowColor = '#ff3b30'; ctx.shadowBlur = 14; ctx.fillRect(nl[0], ntl[1], fw, fh); ctx.shadowBlur = 0;
+                ctx.fillStyle = '#1a0508'; ctx.fillRect(nl[0] + fw * 0.12, ntl[1] + fh * 0.12, fw * 0.76, fh * 0.3);
+                ctx.fillStyle = frame % 8 < 4 ? '#fff6b0' : '#ffe14d';
+                ctx.beginPath(); ctx.arc(nl[0] + fw * 0.2, ntl[1] + fh * 0.75, fw * 0.08, 0, 7); ctx.arc(nl[0] + fw * 0.8, ntl[1] + fh * 0.75, fw * 0.08, 0, 7); ctx.fill();
+              }
+            } });
+            if (d0 > 4 && d0 < 48) items.push({ d: 40, draw: () => { // warning at the horizon
+              const [wx, wy, s] = proj(m.l, 40, 1.4);
+              ctx.font = `bold ${Math.max(16, 30 * s)}px -apple-system`; ctx.textAlign = 'center';
+              ctx.globalAlpha = 0.45 + 0.55 * Math.abs(Math.sin(frame * 0.25));
+              ctx.fillText('⚠️', wx, wy); ctx.globalAlpha = 1;
+            } });
           }
           for (let i = 0; i < W.hearts.length; i++) {
             const hh = W.hearts[i], dd = hh.z - p.z; if (dd > 55) break; if (dd < -1 || p.got['h' + i]) continue;
@@ -354,7 +395,7 @@
           // HUD: hearts, combo, power-ups
           ctx.textAlign = 'left'; ctx.font = 'bold 13px -apple-system'; ctx.fillStyle = '#fff';
           ctx.fillText(`💖 ${p.hearts}${p.m > 1 ? `  ×${p.m} combo` : ''}`, 8, X.solo ? 36 : 20);
-          const bl = []; for (const t of ['jet', 'mag', 'x2']) if (p[t] > 0) bl.push([PU[t][0], p[t], PU[t][1], PU[t][2]]); if (p.sh) bl.push(['🛡️', 0, 0, '#3ec8ff']);
+          const bl = []; for (const t of ['jet', 'mag', 'x2', 'snik']) if (p[t] > 0) bl.push([PU[t][0], p[t], PU[t][1], PU[t][2]]); if (p.sh) bl.push(['🛸', 0, 0, '#3ec8ff']);
           badges(ctx, w, bl);
         },
       });
@@ -382,7 +423,12 @@
             for (const fx of [-6, 6]) { ctx.beginPath(); ctx.moveTo(fx - 4, -28); ctx.lineTo(fx + 4, -28); ctx.lineTo(fx, -12 - (frame % 3) * 3); ctx.fill(); }
           }
         }
-        if (st.sh) { ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(110,220,255,.85)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, -30, 34, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(110,220,255,.12)'; ctx.fill(); }
+        if (st.sh && !(st.sl > 0 && !st.jet)) { // hoverboard under the feet
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = 'rgba(62,200,255,.9)'; ctx.beginPath(); ctx.ellipse(0, -4, 22, 6, 0, 0, 7); ctx.fill();
+          ctx.fillStyle = 'rgba(62,200,255,.3)'; ctx.beginPath(); ctx.ellipse(-6 - (frame % 4), 3, 20, 6, 0, 0, 7); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.font = '9px serif'; ctx.textAlign = 'center'; ctx.fillText('♥', 0, -1);
+        }
         ctx.restore();
       }
     },
@@ -393,33 +439,35 @@
   const BIOMES = [
     { n: '🌿 Grass hills', sky: ['#123a6b', '#ffb08a'], gr: '#1d6b35', ed: '#8dff7a', mt: '#2b5266' },
     { n: '🏜️ Desert dunes', sky: ['#5a2a10', '#ffcf6b'], gr: '#c4853a', ed: '#ffe7a3', mt: '#9a5a30' },
+    { n: '❄️ Arctic ice', sky: ['#0a1d33', '#cfe9ff'], gr: '#a8cfe0', ed: '#ffffff', mt: '#5b7d99' },
     { n: '🌙 Moon: low gravity!', sky: ['#03010c', '#2b1458'], gr: '#55536a', ed: '#e2e0ff', mt: '#24223a' },
   ];
   const rgb = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
   BIOMES.forEach(b => { b.c = { sky0: rgb(b.sky[0]), sky1: rgb(b.sky[1]), gr: rgb(b.gr), ed: rgb(b.ed), mt: rgb(b.mt) }; });
-  const mixC = (key, wt) => { let r = 0, g = 0, b = 0; for (let i = 0; i < 3; i++) { const c = BIOMES[i].c[key]; r += c[0] * wt[i]; g += c[1] * wt[i]; b += c[2] * wt[i]; } return `rgb(${r | 0},${g | 0},${b | 0})`; };
+  const mixC = (key, wt) => { let r = 0, g = 0, b = 0; for (let i = 0; i < 4; i++) { const c = BIOMES[i].c[key]; r += c[0] * wt[i]; g += c[1] * wt[i]; b += c[2] * wt[i]; } return `rgb(${r | 0},${g | 0},${b | 0})`; };
   const BL = 250, TR = 24, WB = 1.05, WR = 0.55;
   const hillRush = {
-    name: 'Hill Rush', emoji: '🏎️', desc: 'Race over grass, dunes and moon hills. Challenge starts on the moon with tighter fuel.', rt: true,
+    name: 'Hill Rush', emoji: '🏎️', desc: 'Grass, dunes, ❄️ ice and moon hills. Fuel burns all race — grab ⛽ cans and land your flips. Challenge starts on the moon.', rt: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const G = 0.012, { nm, other } = H();
       const challenge = X.g.format === 'challenge';
       return race(el, X, {
         dur: raceDuration(X.g.format), aspect: 0.95, soloAspect: 1.5, crashCost: 25, scoreStep: 45,
-        help: 'Hold right = GAS, left = BRAKE, middle button = NITRO (2 per race). In the air, gas/brake tilt the car: land a full flip for +50. Don’t land on your roof!',
+        help: 'Hold right = GAS, left = BRAKE, middle = NITRO (2 per race). ⛽ burns all race — grab cans or you reset to the last checkpoint. In the air, gas/brake tilt the car: land a full flip for +50. Ice is slippery. Don’t land on your roof!',
         soloHelp: 'Each half has its own pedals: left = BRAKE, middle = NITRO, right = GAS. 🟡 top, 🔴 bottom.',
         world(rand) {
           const amps = [], N = 6;
           for (let i = 0; i < N; i++) amps.push([rand() * 6.28, 0.6 + rand() * 1.4, 18 + rand() * 60]);
-          const d1 = rand() * 6.28, m1 = rand() * 6.28, m2 = rand() * 6.28;
-          const wts = x => { const w = [0, 0, 0]; x = Math.max(0, x); const seg = Math.floor(x / BL), f = x - seg * BL, biome = seg + (challenge ? 2 : 0); let e = f > BL - TR ? (f - BL + TR) / TR : 0; e = e * e * (3 - 2 * e); w[biome % 3] += 1 - e; w[(biome + 1) % 3] += e; return w; };
+          const d1 = rand() * 6.28, m1 = rand() * 6.28, m2 = rand() * 6.28, i1 = rand() * 6.28, i2 = rand() * 6.28;
+          const wts = x => { const w = [0, 0, 0, 0]; x = Math.max(0, x); const seg = Math.floor(x / BL), f = x - seg * BL, biome = seg + (challenge ? 3 : 0); let e = f > BL - TR ? (f - BL + TR) / TR : 0; e = e * e * (3 - 2 * e); w[biome % 4] += 1 - e; w[(biome + 1) % 4] += e; return w; };
           const osc = x => { let y = 0; const grow = Math.min(1, x / 400) * 0.8 + 0.2; for (const [ph, a, l] of amps) y += Math.sin(x / l + ph) * a * grow * (l / 30); return y; };
           const dune = x => { const s = 1 - Math.abs(Math.sin(x / 11 + d1)); return 2.4 * s * s - 0.8; };
+          const ice = x => 1.1 * Math.sin(x / 9 + i1) + 0.8 * Math.pow(1 - Math.abs(Math.sin(x / 3.1 + i2)), 2);
           const moon = x => 1.6 * Math.sin(x / 19 + m1) + 1.7 * Math.pow(1 - Math.abs(Math.sin(x / 8 + m2)), 3);
-          const h = x => { const [a, b, c] = wts(x); return osc(x) * (a + 0.55 * b + 0.45 * c) + b * dune(x) + c * moon(x) + Math.min(x, 1200) * 0.01; };
-          const gm = x => 1 - 0.55 * wts(x)[2];
-          const cans = []; for (let x = 120; x < 5000; x += (challenge ? 150 : 110) + rand() * 60) cans.push(x);
+          const h = x => { const [a, b, c, d] = wts(x); return osc(x) * (a + 0.55 * b + 0.5 * c + 0.45 * d) + b * dune(x) + c * ice(x) + d * moon(x) + Math.min(x, 1200) * 0.01; };
+          const gm = x => 1 - 0.55 * wts(x)[3];
+          const cans = []; for (let x = 120; x < 5000; x += (challenge ? 140 : 105) + rand() * 55) cans.push(x);
           const coins = []; for (let x = 40; x < 5000; x += 30 + rand() * 35) { const n = 5 + Math.floor(rand() * 4); for (let i = 0; i < n; i++) coins.push(x + i * 1.3); }
           return { h, gm, wts, cans, coins };
         },
@@ -437,14 +485,21 @@
         },
         step(p, k, W, frame, api) {
           const g = G * W.gm(p.x);
+          const iceW = 1 - 0.5 * W.wts(p.x)[2]; // 1 on ice, 0 elsewhere
           const th = (p.fuel > 0 ? p.gas : 0) - p.brake;
-          if (p.gas && p.fuel > 0) p.fuel -= 0.06;
+          p.fuel = Math.max(0, p.fuel - 0.011 - (p.gas && p.fuel > 0 ? 0.05 : 0)); // fuel burns over time, faster on the throttle
+          if (p.fuel < 25 && !p.w25) { p.w25 = 1; pop(p, '⛽ Fuel low!', '#ff9f1c'); }
+          if (p.fuel < 10 && !p.w10) { p.w10 = 1; pop(p, '⛽ Almost empty!', '#ff3b30'); }
           if (p.nb > 0) p.nb--;
           tickPops(p);
           const reset = () => { api.crash(k); p.x = p.check; p.y = (W.h(p.x - WB) + W.h(p.x + WB)) / 2; p.v = 0; p.a = 0; p.ba = 0; p.bav = 0; p.va = 0; p.rot = 0; p.ground = true; p.nb = 0; };
+          if (p.fuel <= 0 && p.ground && Math.abs(p.v) < 0.012) { // HCR-style: out of fuel = coast to a stop, then back to the checkpoint
+            p.stall = (p.stall || 0) + 1;
+            if (p.stall > 110) { reset(); p.fuel = 45; p.stall = 0; pop(p, '⛽ Out of fuel — checkpoint + ½ tank', '#ff3b30'); }
+          } else if (p.fuel > 0) p.stall = 0;
           if (p.ground) {
             const slope = Math.atan2(W.h(p.x + WB) - W.h(p.x - WB), 2 * WB);
-            p.v += th * 0.0042 - Math.sin(slope) * g * 0.55 + (p.nb > 0 ? 0.009 : 0); p.v *= 0.992; p.v = clamp(p.v, -0.25, p.nb > 0 ? 0.85 : 0.6);
+            p.v += th * 0.0042 * (1 - 0.35 * iceW) - Math.sin(slope) * g * 0.55 + (p.nb > 0 ? 0.009 : 0); p.v *= 0.992 + iceW * 0.006; p.v = clamp(p.v, -0.25, p.nb > 0 ? 0.85 : 0.6);
             p.a += (slope - p.a) * 0.35;
             const nx = p.x + p.v * Math.cos(slope), ny = (W.h(nx - WB) + W.h(nx + WB)) / 2;
             const balY = p.y + p.v * Math.sin(slope) - g;
@@ -485,10 +540,10 @@
           p.py = p.y;
           p.bav += (p.a - p.ba) * 0.3; p.bav *= 0.7; p.ba += p.bav;
           p.bov -= p.bo * 0.22; p.bov *= 0.8; p.bo = clamp(p.bo + p.bov, -0.4, 0.3);
-          for (const cx of W.cans) { if (cx > p.x + 2) break; if (!p.got[cx] && Math.abs(cx - p.x) < 1.2) { p.got[cx] = 1; p.fuel = 100; pop(p, '⛽ Refuelled', '#3ddc84'); } }
+          for (const cx of W.cans) { if (cx > p.x + 2) break; if (!p.got[cx] && Math.abs(cx - p.x) < 1.2) { p.got[cx] = 1; p.fuel = 100; p.w25 = 0; p.w10 = 0; pop(p, '⛽ Refuelled', '#3ddc84'); } }
           for (let i = 0; i < W.coins.length; i++) { const cx = W.coins[i]; if (cx > p.x + 2) break; if (cx < p.x - 2 || p.got['c' + i]) continue; if (Math.abs(cx - p.x) < 1 && Math.abs(W.h(cx) + 1.4 - (p.y + 1)) < 1.8) { p.got['c' + i] = 1; p.coins++; p.bonus += 5; } }
           if (p.x > p.cp) { api.reward(k, `🏁 ${nm(k)} reached the ${p.cp} m checkpoint!`); pop(p, `🏁 ${p.cp} m`, '#fff'); p.check = Math.max(p.check, p.cp); p.cp += 150; }
-          const bi = Math.floor(Math.max(0, p.x) / BL) % 3; if (bi !== p.bi) { p.bi = bi; pop(p, BIOMES[bi].n, BIOMES[bi].ed); }
+          const bi = (Math.floor(Math.max(0, p.x) / BL) + (challenge ? 3 : 0)) % 4; if (bi !== p.bi) { p.bi = bi; pop(p, BIOMES[bi].n, BIOMES[bi].ed); }
           if (p.ground) p.check = Math.max(p.check, p.x - 3);
           p.dist = Math.max(p.dist, p.x - 4);
           p.score = Math.max(0, p.dist + p.bonus - p.crashes * 25);
@@ -501,8 +556,12 @@
           const sx = x => (x - cx) * S, sy = y => h * 0.6 - (y - p.y) * S;
           const wt = W.wts(p.x);
           const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, mixC('sky0', wt)); g.addColorStop(1, mixC('sky1', wt)); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-          if (wt[2] > 0.05) { ctx.fillStyle = `rgba(255,255,255,${wt[2] * 0.8})`; for (let i = 0; i < 40; i++) { const xx = ((i * 97 - p.x * S * 0.05) % w + w) % w, yy = (i * 61) % (h * 0.5); ctx.fillRect(xx, yy, 1.5, 1.5); } ctx.beginPath(); ctx.fillStyle = `rgba(120,170,255,${wt[2]})`; ctx.arc(w * 0.8, h * 0.15, S * 1.6, 0, 7); ctx.fill(); }
+          if (wt[3] > 0.05) { ctx.fillStyle = `rgba(255,255,255,${wt[3] * 0.8})`; for (let i = 0; i < 40; i++) { const xx = ((i * 97 - p.x * S * 0.05) % w + w) % w, yy = (i * 61) % (h * 0.5); ctx.fillRect(xx, yy, 1.5, 1.5); } ctx.beginPath(); ctx.fillStyle = `rgba(120,170,255,${wt[3]})`; ctx.arc(w * 0.8, h * 0.15, S * 1.6, 0, 7); ctx.fill(); }
           else { ctx.fillStyle = 'rgba(255,240,200,.7)'; ctx.beginPath(); ctx.arc(w * 0.8, h * 0.16, S * 1.4, 0, 7); ctx.fill(); }
+          if (wt[2] > 0.04) { // snowfall on the ice biome
+            ctx.fillStyle = `rgba(255,255,255,${wt[2] * 0.75})`;
+            for (let i = 0; i < 26; i++) { const xx = ((i * 83 + Math.sin(frame * 0.02 + i) * 18 - p.x * S * 0.08) % w + w) % w, yy = ((i * 47 + frame * (0.8 + (i % 3) * 0.4)) % (h * 0.8)); ctx.fillRect(xx, yy, 2, 2); }
+          }
           ctx.fillStyle = mixC('mt', wt);
           for (let i = 0; i < 7; i++) { const mx = ((i * 120 - p.x * S * 0.2) % (w + 140) + w + 140) % (w + 140) - 70, mh = h * (0.4 + (i * 37 % 20) / 100); ctx.beginPath(); ctx.moveTo(mx - 80, h); ctx.lineTo(mx, mh); ctx.lineTo(mx + 80, h); ctx.fill(); }
           // ground, coloured by biome along x
@@ -530,10 +589,13 @@
           if (q) { ctx.globalAlpha = 0.4; car(ctx, W, sx, sy, S, { x: q.x, y: q.y, a: q.a, ba: q.a, bo: 0, ground: q.ground, nb: q.nb }, k === 'h' ? '#ffd23f' : '#ff2d55', frame); ctx.globalAlpha = 1; }
           if (!(p.inv > 0 && Math.floor(p.inv / 6) % 2)) car(ctx, W, sx, sy, S, p, k === 'h' ? '#ff2d55' : '#ffd23f', frame);
           drawPops(ctx, p, sx(p.x), sy(p.y) - S * 3.5);
-          // HUD: distance, coins, fuel
+          // HUD: distance, speed, coins, fuel
           ctx.textAlign = 'left'; ctx.font = 'bold 13px -apple-system'; ctx.fillStyle = '#fff';
-          ctx.fillText(`${Math.round(p.dist)} m   🪙 ${p.coins}`, 8, X.solo ? 36 : 20);
-          ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(8, h - 70, 80, 8); ctx.fillStyle = p.fuel > 25 ? '#3ddc84' : '#ff3b30'; ctx.fillRect(8, h - 70, 80 * Math.max(0, p.fuel) / 100, 8);
+          ctx.fillText(`${Math.round(p.dist)} m · ${Math.round(Math.abs(p.v) * 230)} km/h · 🪙 ${p.coins}`, 8, X.solo ? 36 : 20);
+          ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(8, h - 70, 80, 8);
+          if (p.fuel < 25) ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(frame * 0.25));
+          ctx.fillStyle = p.fuel > 25 ? '#3ddc84' : '#ff3b30'; ctx.fillRect(8, h - 70, 80 * Math.max(0, p.fuel) / 100, 8);
+          ctx.globalAlpha = 1;
           ctx.fillStyle = '#fff'; ctx.font = '10px -apple-system'; ctx.fillText('⛽ fuel', 92, h - 62);
           const bl = []; if (p.nb > 0) bl.push(['🚀', p.nb, 100, '#3ec8ff']); badges(ctx, w, bl);
           // pedals: BRAKE | NITRO | GAS
@@ -574,7 +636,7 @@
         ctx.shadowBlur = 0;
         ctx.strokeStyle = '#222'; ctx.lineWidth = Math.max(2, S * 0.14); ctx.beginPath(); ctx.moveTo(-S * 0.9, -S * 0.45); ctx.lineTo(-S * 0.6, -S * 1.55); ctx.lineTo(S * 0.55, -S * 1.55); ctx.lineTo(S * 0.85, -S * 0.45); ctx.stroke();
         ctx.fillStyle = 'rgba(160,220,255,.35)'; ctx.beginPath(); ctx.moveTo(S * 0.55, -S * 1.5); ctx.lineTo(S * 0.85, -S * 0.5); ctx.lineTo(S * 0.3, -S * 0.5); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#ffd6e0'; ctx.beginPath(); ctx.arc(-S * 0.05, -S * 1.0, S * 0.32, 0, 7); ctx.fill();
+        ctx.fillStyle = '#ffd6e0'; ctx.beginPath(); ctx.arc(-S * 0.05, -S * 1.0 - (st.bo || 0) * S * 1.1, S * 0.32, 0, 7); ctx.fill();
         ctx.fillStyle = '#fff'; ctx.font = `${S * 0.45}px serif`; ctx.textAlign = 'center'; ctx.fillText('♥', -S * 1.15, S * 0.12);
         ctx.fillStyle = '#fff6b0'; ctx.fillRect(S * 1.6, -S * 0.1, S * 0.2, S * 0.18);
         ctx.restore();
