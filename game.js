@@ -367,7 +367,7 @@
         if (S.paused || S.phase !== 'result' || !F || F.tie || from !== F.by || F.request || F.dbl) return;
         const kind = a.val;
         if (!Object.hasOwn(SPECIAL, kind) || (kind !== 'act' && !mediaReady(kind))) return;
-        F.request = { kind, level: kind === 'act' ? S.cap : S.lvl };
+        F.request = { kind, level: kind === 'act' || a.i === 1 ? S.cap : S.lvl };
         break;
       }
       case 'specialVote': {
@@ -645,9 +645,12 @@
     const mercyBtn = S.players[F.for].mercy && !F.dbl ? `<button class="btn ghost" data-a="mercy" data-as="${F.for}">🛡️ ${esc(nm(F.for))}: use Mercy shield</button>` : '';
     const dblBtn = mercyBtn + (!F.dbl ? `<button class="btn ghost dbl" data-a="double" data-as="${F.for}">🎲 ${esc(nm(F.for))}: Double or nothing?</button><p class="fine">Dice duel. Win = no forfeit. Lose = same heat, double time.</p>` : '');
     if (mode !== 'solo' && me !== F.by) return shell(`<div class="center">${head}<div class="big">😈</div><h2>${esc(nm(F.by))} won</h2><p class="muted">…and is choosing your forfeit.</p>${dblBtn}${skip}</div>`);
+    const offers = F.special || ['act'];
+    const media = offers.filter(kind => kind !== 'act');
     shell(`<div class="center">${head}<p class="kicker">You won 🏆${F.dbl ? ' · DOUBLE' : ''}</p><h2>Pick ${esc(nm(F.for))}’s forfeit</h2><p class="muted">They’ll only see the prompt you choose.</p>
       ${F.choices.map((x, i) => `<button class="opt" data-a="choose" data-i="${i}" data-as="${F.by}">${esc(x.t)}</button>`).join('')}
-      ${F.dbl ? '' : `<div class="seg">${(F.special || ['act']).map(kind => `<button class="chip hot" data-a="maxdare" data-val="${kind}" data-as="${F.by}">${SPECIAL[kind].icon} Request ${SPECIAL[kind].label.toLowerCase()}</button>`).join('')}</div>`}
+      ${F.dbl ? '' : `<div class="seg">${offers.map(kind => `<button class="chip hot" data-a="maxdare" data-val="${kind}" data-as="${F.by}">${SPECIAL[kind].icon} Request ${SPECIAL[kind].label.toLowerCase()}</button>`).join('')}</div>
+        ${media.length ? `<details class="camera-max"><summary>Max-heat camera prompts</summary><div class="seg">${media.map(kind => `<button class="chip hot" data-a="maxdare" data-val="${kind}" data-i="1" data-as="${F.by}">${SPECIAL[kind].icon} Max-heat ${kind}</button>`).join('')}</div></details>` : ''}`}
       ${mode === 'solo' ? dblBtn : ''}${skip}</div>`, 'pop');
   }
   function dice() {

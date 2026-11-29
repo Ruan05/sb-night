@@ -212,3 +212,5 @@ body.rtmode .bigtoast{top:calc(env(safe-area-inset-top) + 6px);left:8px;right:8p
 .ring-strip::after { inset:0 10% 0 auto; }
 .ring-fighter { width:22px; transition:left 180ms ease; }
 .seg .chip small { display:block; font-size:.72em; }
+.camera-max { width:100%; text-align:center; }
+.camera-max summary { padding:10px; min-height:44px; cursor:pointer; }
