@@ -113,6 +113,7 @@ try{
  await b.waitForFunction(()=>HMCards.swapsLeft(__hm.S.forfeit)===1);
  await click(b,'[data-a=swap]');
  await a.waitForFunction(()=>HMCards.swapsLeft(__hm.S.forfeit)===0);
+ await b.waitForFunction(()=>HMCards.swapsLeft(__hm.S.forfeit)===0);
  assert.equal(await select(b,'[data-a=swap]').isDisabled(),true);
  console.log('PASS two phone browsers share one authoritative swap budget');
 }finally{await cr.close();}
