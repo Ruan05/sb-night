@@ -97,11 +97,11 @@ try{
    await action(bonusPage,{a:'mv',k:'throw',as:from,x:bull?50:0,y:bull?50:0});
  }
  assert.equal(await get(bonusPage,()=>__hm.S.g.winner),by);
- await click(bonusPage,'[data-a=go]');await hand(bonusPage);await click(bonusPage,'[data-a=bonus]');await hand(bonusPage);
+ await click(bonusPage,'[data-a=go]');await hand(bonusPage);await click(bonusPage,'.request-picker summary');await click(bonusPage,'[data-a=bonus]');await hand(bonusPage);
  assert.equal(await get(bonusPage,()=>__hm.S.forfeit.chosen),null);
  await click(bonusPage,'[data-a=specialVote][data-val=no]');
  assert.equal(await get(bonusPage,()=>__hm.S.forfeit.chosen),null);
- await hand(bonusPage);await click(bonusPage,'[data-a=bonus]');await hand(bonusPage);
+ await hand(bonusPage);await click(bonusPage,'.request-picker summary');await click(bonusPage,'[data-a=bonus]');await hand(bonusPage);
  await click(bonusPage,'[data-a=specialVote][data-val=yes]');
  assert.ok(await get(bonusPage,()=>__hm.S.forfeit.chosen && __hm.S.phase==='forfeit'));
  check('A bullseye bonus reveals a prompt only when the receiver accepts');

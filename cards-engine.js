@@ -83,5 +83,8 @@
     delete P.media;                                  // old opt-in lists: media is always offered now
     return P;                                        // food stays exactly as saved
   }
-  window.HMCards = { KINDS, norm, draw, softer, isMedia, hash, migratePlayer, hiddenTags, defaultOff, SCHEMA: 6 };
+  const SWAP_LIMIT = 3;
+  const swapsLeft = round => Math.max(0, SWAP_LIMIT - (Number.isInteger(round?.swapsUsed) ? Math.max(0,round.swapsUsed) : 0));
+  const swapLabel = (round, label) => swapsLeft(round) ? `${label} · ${swapsLeft(round)} left` : 'No swaps left';
+  window.HMCards = { swapsLeft, swapLabel, KINDS, norm, draw, softer, isMedia, hash, migratePlayer, hiddenTags, defaultOff, SCHEMA: 6 };
 })();

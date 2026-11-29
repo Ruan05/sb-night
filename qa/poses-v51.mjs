@@ -29,6 +29,7 @@ async function solo(p, excluded) {
 }
 try {
   const p=await make(); await solo(p);
+  await click(p,'.request-picker summary');
   await click(p,'[data-a=poseOpen]'); await hand(p);
   assert.equal(await sel(p,'.pose-art img').count(),0);
   await click(p,'[data-a=poseOpen]'); await hand(p);
@@ -39,11 +40,19 @@ try {
   await p.waitForFunction(() => document.querySelector('.pose-art img')?.naturalWidth>0);
   const previous=await fig.getAttribute('src');
   await click(p,'[data-a=poseNext]');
-  assert.notEqual(await fig.getAttribute('src'),previous);
+  const replacement = await fig.getAttribute('src');
+  assert.notEqual(replacement,previous);
+  assert.equal(await p.evaluate(()=>HMCards.swapsLeft(__hm.S.forfeit)),2);
   if (process.env.SHOTS) await p.screenshot({path:process.env.SHOTS+'/v51-poses.png'});
   await click(p,'[data-a=poseBack]');
   assert.equal(await sel(p,'.pose-art img').count(),0);
-  console.log('PASS solo pose offer handoff, mutual approval, image load, redraw and return to dare');
+  await hand(p); await click(p,'.request-picker summary');
+  await click(p,'[data-a=poseOpen]'); await hand(p);
+  await click(p,'[data-a=poseOpen]'); await hand(p);
+  await click(p,'[data-a=poseVote][data-val=yes]'); await hand(p);
+  assert.equal(await fig.getAttribute('src'),replacement);
+  assert.equal(await p.evaluate(()=>HMCards.swapsLeft(__hm.S.forfeit)),2);
+  console.log('PASS solo pose approval, image load, charged redraw and free return to the same pose');
   await p.close();
 
   const exclude = await make(); await solo(exclude,'strip'); // v6: no photo chip; nudity exclusion still removes the pose offer

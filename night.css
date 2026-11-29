@@ -100,3 +100,8 @@ body.print-edition {background:#201c2b;}
 .rule-list .chip { grid-row:1 / span 2; grid-column:2; min-height:44px; }
 .gcard em.variant { color:var(--gold); }
 @media (prefers-reduced-motion: reduce) { .card.soft { transition:none; } }
+
+.request-picker { width:100%; text-align:center; border:1px solid var(--line); border-radius:12px; }
+.request-picker summary { cursor:pointer; padding:11px 12px; font-weight:750; }
+.request-picker[open] .seg { padding:0 10px 10px; }
+.request-picker .pose-trigger { margin:0 auto 8px; width:calc(100% - 20px); }

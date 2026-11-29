@@ -324,6 +324,7 @@
   const OC_FORMATTED = ['arch', 'bowl', 'e8', 'gaunt', 'bomb', 'tank', 'tet', 'match', 'pac', 'cross', 'jump', 'hoops', 'fruit', 'whunt', 'wordle'];
   const FORMATTED = new Set(['worms', 'lane', 'hill', 'flight', 'darts', 'golf', 'ring', ...OC_FORMATTED, ...Object.keys(GAMES).filter(id => GAMES[id].formats)].filter(id => GAMES[id]));
   const SPECIAL = {
+    mix: { label: 'Dare', icon: '🔥' },
     act: { label: 'Max-heat dare', icon: '🔥' },
     touch: { label: 'Touch dare', icon: '✦' },
     next: { label: 'Next-game rule', icon: '↻' },
@@ -362,7 +363,7 @@
   // ================= STATE =================
   const newPlayer = () => ({ name: '', ready: false, nos: [], wins: 0, points: 0, sex: null, mercy: 0 });
   function freshState() {
-    return { v: 1, phase: 'lobby', lvl: 0, cap: CROWN, chooser: 'h', gameId: null, g: null, result: null, forfeit: null,
+    return { v: 1, phase: 'lobby', lvl: CROWN, cap: CROWN, chooser: 'h', gameId: null, g: null, result: null, forfeit: null,
       players: { h: newPlayer(), g: newPlayer() }, timer: null, paused: false, pausedLeft: 0, stakes: null,
       noStakes: false, playlist: null, guestTok: null, played: 0, bags: {}, notice: '', cuddled: false, history: [], rules: [], ruleLog: [],
       pending: null, ruleOk: null, schema: HMCards.SCHEMA };
@@ -379,10 +380,23 @@
   }
   function specialCard(F) {
     const kind = F.kind, level = F.lv ?? S.lvl;
+    if (kind === 'mix') {
+      for (const variant of shuffle(['touch','request','next','wild', ...(level >= CROWN - 1 ? ['pose'] : [])])) {
+        const card = specialCard({ ...F, kind: variant });
+        if (card) return card;
+      }
+      return null;
+    }
     if (byMedia(kind)) {
       if (!mediaReady(kind)) return null;
       const [card] = pick('media-' + kind + level, window.HM_MEDIA[kind][level], 1);
-      return card && dealt(card, F.for, { sec: 0, kind: 'media' });
+      if (!card) return null;
+      const idea = dealt(card, F.for, { sec: 0, kind: 'media' });
+      if (kind === 'photo' && window.PoseCards) {
+        const i = PoseCards.pick(rnd, F.chosen?.poseIdx, PHOTO_POSE);
+        if (Number.isInteger(i)) idea.poseIdx = i;
+      }
+      return idea;
     }
     if (kind === 'next') {
       const [card] = pick('next-request-' + level, EVENING.dares[level].filter(x => x.r), 1);
@@ -421,6 +435,10 @@
     F.ok = needsBoth(F, card) ? { h: false, g: false } : null;
     if (S.timer) S.timer = null;
     return F;
+  }
+  const spendSwap = F => { F.swapsUsed = (F.swapsUsed || 0) + 1; };
+  function swapButton(F, cls = 'link', actor = '') {
+    return `<button class="btn ${cls}" data-a="swap" ${actor ? `data-as="${actor}"` : ''} ${HMCards.swapsLeft(F) ? '' : 'disabled'}>${HMCards.swapLabel(F, 'Swap forfeit')}</button>`;
   }
   const consented = F => !F?.ok || (F.ok.h && F.ok.g);
   function activeRules() { return (S.rules || []).filter(r => r && r.t); }
@@ -484,7 +502,7 @@
         P.noStakes = a.quiet === true; P.ready = true;
         if (S.players.h.ready && S.players.g.ready) {
           S.noStakes = S.players.h.noStakes || S.players.g.noStakes;
-          S.cap = S.noStakes ? 0 : CROWN; S.chooser = rnd(2) ? 'h' : 'g'; S.phase = 'menu';
+          S.cap = S.noStakes ? 0 : CROWN; S.lvl = S.cap; S.chooser = rnd(2) ? 'h' : 'g'; S.phase = 'menu';
         }
         break;
       case 'pointsPrize':
@@ -566,16 +584,20 @@
       case 'poseVote':
         if (F?.poseOffer !== 'vote' || from !== F.by || !poseReady(F)) return;
         delete F.poseOffer;
-        if (a.val === 'yes') F.pose = PoseCards.pick(rnd, F.lastPose, PHOTO_POSE);
+        if (a.val === 'yes') F.pose = Number.isInteger(F.lastPose) ? F.lastPose : PoseCards.pick(rnd, null, PHOTO_POSE);
         else S.notice = 'Photo alternative passed.';
         break;
       case 'poseNext':
       case 'poseBack':
         if (a.a === 'poseBack' && F?.poseOffer === 'ask' && from === F.for) { delete F.poseOffer; break; }
         if (!F || from !== F.for || F.pose == null || !poseReady(F)) return;
-        F.lastPose = F.pose;
-        if (a.a === 'poseBack') delete F.pose;
-        else F.pose = PoseCards.pick(rnd, F.lastPose, PHOTO_POSE);
+        if (a.a === 'poseBack') { F.lastPose = F.pose; delete F.pose; }
+        else {
+          if (!HMCards.swapsLeft(F)) return;
+          const next = PoseCards.pick(rnd, F.pose, PHOTO_POSE);
+          if (!Number.isInteger(next) || next === F.pose) return;
+          F.pose = next; F.lastPose = next; spendSwap(F);
+        }
         break;
       case 'maxdare': {
         if (S.paused || S.phase !== 'result' || !F || F.tie || from !== F.by || F.request || F.dbl) return;
@@ -640,13 +662,19 @@
         const c = F && F.chosen; if (!c || S.timer || S.paused || !consented(F) || (a.deal && a.deal !== F.deal)) return;
         S.timer = { end: Date.now() + 1000 * c.sec, sec: c.sec }; break;
       }
-      case 'swap':
-        S.paused = false;
-        if (!F || (S.phase !== 'forfeit' && S.phase !== 'result')) break;
-        if (F.poseOffer || F.pose != null) { delete F.poseOffer; delete F.pose; break; }
-        if (F.tie) setChosen(F, tieCard(S.lvl));
-        else if (S.phase === 'forfeit') setChosen(F, redeal(F));
-        S.timer = null; break;
+      case 'swap': {
+        if (!F?.chosen || !['forfeit','result'].includes(S.phase) || (!F.tie && from !== F.for && !S.paused)
+          || F.poseOffer || F.pose != null || !HMCards.swapsLeft(F)) return;
+        const original = F.chosen;
+        for (let i = 0; i < 8; i++) {
+          const card = F.tie ? tieCard(S.lvl) : redeal(F);
+          if (card && (card.t !== original.t || card.poseIdx !== original.poseIdx)) {
+            spendSwap(F); setChosen(F, card); S.paused = false; S.notice = ''; break;
+          }
+        }
+        if (F.chosen === original) S.notice = 'No different eligible forfeit. You can still skip.';
+        break;
+      }
       case 'soft':
         if (!F?.chosen || !['forfeit', 'result'].includes(S.phase) || a.deal !== F.deal || F.pose != null) return;
         F.soft = !F.soft; S.timer = null;
@@ -690,14 +718,7 @@
       case 'cool':
         S.paused = false; S.lvl = Math.max(0, S.lvl - 1); S.rules = []; S.notice = 'Stakes lowered a notch 🧊';
         if (F) { delete F.pose; delete F.poseOffer; }
-        if (F?.rewardBy && !F.chosen) leaveForfeit();
-        else if (F && !F.tie && S.phase === 'result') { F.request = null; F.lv = S.lvl; F.choices = dealForfeit(F.for); }
-        else if (F && S.phase === 'forfeit' && !F.tie) {
-          F.lv = S.lvl;
-          if (F.kind === 'act') F.kind = null;
-          setChosen(F, redeal(F));
-        }
-        else if (F && F.tie) setChosen(F, tieCard(S.lvl));
+        if (F && ['result','forfeit','dice'].includes(S.phase)) leaveForfeit();
         S.timer = null;
         if (S.phase === 'stakes') { S.phase = 'menu'; S.stakes = null; }
         if (S.phase === 'rules') { S.phase = 'menu'; S.pending = null; S.ruleOk = null; }
@@ -726,6 +747,7 @@
       }
       delete s.forfeit.lastPose;
     }
+    if (s.forfeit?.kind === 'photo' && s.forfeit.for !== 'g' && s.forfeit.chosen) delete s.forfeit.chosen.poseIdx;
     if (s.forfeit && !s.forfeit.tie && !s.forfeit.chosen) {
       s.forfeit.special = requests();
       if (s.forfeit.by === 'h') s.forfeit.choices = null;
@@ -816,7 +838,7 @@
     return `<div class="overlay"><div class="sheet"><h2>Paused 🕊️</h2><p class="muted">No explanation needed.</p>
       <button class="btn" data-a="resume">Resume</button>
       ${S.forfeit && ['forfeit', 'result'].includes(S.phase) ? '<button class="btn ghost" data-a="skip">Skip forfeit</button>' : ''}
-      ${S.forfeit && (S.phase === 'forfeit' || S.forfeit.tie) ? `<button class="btn ghost" data-a="swap">Swap this forfeit</button>` : ''}
+      ${S.forfeit?.chosen && !S.forfeit.poseOffer && S.forfeit.pose == null && !S.forfeit.poseWaiting ? swapButton(S.forfeit, 'ghost') : ''}
       ${S.lvl > 0 || S.forfeit?.lv > S.lvl || S.forfeit?.request || S.rules?.length ? `<button class="btn ghost" data-a="cool">Lower the stakes</button>` : ''}
       ${S.phase === 'play' ? '<button class="btn ghost" data-a="backplay">End match and return to games</button>' : ''}
       <button class="btn ghost" data-a="cuddle">End with a cuddle</button></div></div>`;
@@ -875,7 +897,7 @@
       <p class="lbl">Stakes this night</p>
       <button class="chip ${draft.quiet ? 'sel' : ''}" data-local="quiet" aria-pressed="${!!draft.quiet}">Play without forfeits</button>
       <p class="fine">If either player chooses this, the whole night is game-only.</p>
-      <p class="fine">Max heat is on. Photo and video ideas are always offered as optional choices — skip any card you don’t want, at no cost.</p>
+      <p class="fine">Nights start at XXX. You can cool down or skip anytime. Each forfeit round shares three swaps.</p>
       <button class="btn" data-local="ready">I’m ready</button>
       <p class="fine">You both decide when stakes rise. Either player can skip a forfeit.</p></div>`);
   }
@@ -902,7 +924,7 @@
           <b>${esc(nm(k))} · ${balance(k)} pts</b><div class="seg">
             <button class="chip" data-a="pointsPrize" data-val="pick" data-as="${k}" ${balance(k)<PRIZE_COST?'disabled':''}>${PRIZE_COST} pts · Pick next game</button>
             ${S.noStakes ? '' : `<button class="chip" data-a="pointsPrize" data-val="wild" data-as="${k}" ${balance(k)<PRIZE_COST?'disabled':''}>${PRIZE_COST} pts · Wild draw</button>
-            <button class="chip hot" data-a="pointsHeat" data-as="${k}" ${balance(k)<RAISE_COST||S.lvl>=CROWN?'disabled':''}>${RAISE_COST} pts · Propose higher heat</button>`}
+            ${S.lvl < CROWN ? `<button class="chip hot" data-a="pointsHeat" data-as="${k}" ${balance(k)<RAISE_COST?'disabled':''}>${RAISE_COST} pts · Propose higher heat</button>` : ''}`}
           </div></div>`).join('')}
       </details>
       <div class="library-title"><h3>Game library</h3><span>${ids.length} games</span></div>
@@ -963,7 +985,7 @@
     if (F.pose != null && recipient) return shell(`<div class="center pose-screen"><h2>Your photo pose</h2>
       ${PoseCards.render(F.pose)}<p class="fine">Use your own camera if you both agree on what to show and whether to send or keep it.</p>
       <button class="btn" data-a="done" data-as="${F.for}">Finish forfeit</button>
-      <div class="pose-actions"><button class="btn link" data-a="poseNext" data-as="${F.for}">Another pose</button>
+      <div class="pose-actions"><button class="btn link" data-a="poseNext" data-as="${F.for}" ${HMCards.swapsLeft(F) ? '' : 'disabled'}>${HMCards.swapLabel(F, 'Another pose')}</button>
       <button class="btn link" data-a="poseBack" data-as="${F.for}">Back to the dare</button>${skip}</div></div>`, 'pop');
     if (F.poseWaiting || F.pose != null) return shell(`<div class="center"><h2>Your partner is viewing a pose</h2>${skip}</div>`);
     if (F.request) {
@@ -990,24 +1012,26 @@
         <h2>${F.tie ? 'Both of you' : `${esc(nm(doer))}, ${esc(nm(F.by))} chose this for you`}</h2>
         ${cardMeta(F, c)}
         <div class="card ${F.soft ? 'soft' : ''}" data-card-kind="${esc(c.kind || 'dare')}">${esc(text)}</div>
-        ${Number.isInteger(c.poseIdx) && window.PoseCards && !F.soft ? PoseCards.render(c.poseIdx) : ''}
+        ${Number.isInteger(c.poseIdx) && window.PoseCards && !F.soft && (F.kind !== 'photo' || recipient) ? PoseCards.render(c.poseIdx) : ''}
         <button class="btn link soft-toggle" data-a="soft" data-deal="${deal}" aria-pressed="${!!F.soft}">${F.soft ? 'Back to the original' : media ? 'No-camera version' : 'Softer version'}</button>
         ${confirmRow}${ready ? timerHtml(c) : ''}
         ${media ? '<p class="fine">Optional. The person in the frame chooses how much shows and whether anything is kept or sent. The app never opens a camera.</p>' : ''}
         <div class="forfeit-actions"><button class="btn" data-a="done" data-deal="${deal}" ${ready ? '' : 'disabled'}>Done ✓</button>${offer}${skip}
-        ${!F.tie && (mode === 'solo' || me === doer) ? `<button class="btn link" data-a="swap" data-as="${doer}">Swap forfeit ↻</button>` : ''}</div></div>`, 'pop');
+        ${F.tie || mode === 'solo' || me === doer ? swapButton(F,'link',doer) : `<span class="fine">${HMCards.swapsLeft(F)} swaps left</span>`}</div></div>`, 'pop');
     }
     const mercyBtn = S.players[F.for].mercy && !F.dbl ? `<button class="btn ghost" data-a="mercy" data-as="${F.for}">🛡️ ${esc(nm(F.for))}: use Mercy shield</button>` : '';
     const dblBtn = mercyBtn + (!F.dbl ? `<button class="btn ghost dbl" data-a="double" data-as="${F.for}">🎲 ${esc(nm(F.for))}: Double or nothing?</button><p class="fine">Dice duel. Win = no forfeit. Lose = same heat, double time.</p>` : '');
     if (mode !== 'solo' && me !== F.by) return shell(`<div class="center">${head}<div class="big">😈</div><h2>${esc(nm(F.by))} won</h2><p class="muted">…and is choosing your forfeit.</p>${offer}${dblBtn}${skip}</div>`);
-    const offers = mode === 'duo' && me === 'g' ? F.special || ['act','touch','next','wild'] : requests();
-    const media = offers.filter(byMedia);
-    shell(`<div class="center">${head}<p class="kicker">You won 🏆${F.dbl ? ' · DOUBLE' : ''} · +3 pts</p><h2>Pick ${esc(nm(F.for))}’s forfeit</h2><p class="muted">They’ll only see the prompt you choose.</p>
-      ${F.bonus && !F.dbl ? `<button class="chip hot" data-a="bonus">Offer ${esc(F.bonus.label.toLowerCase())} challenge</button>` : ''}
+    const offers = mode === 'duo' && me === 'g' ? F.special || ['mix'] : requests();
+    const request = (kind, label) => `<button class="chip" data-a="maxdare" data-val="${kind}" data-as="${F.by}">${label}</button>`;
+    shell(`<div class="center">${head}<p class="kicker">You won 🏆${F.dbl ? ' · DOUBLE' : ''} · +3 pts</p><h2>Pick ${esc(nm(F.for))}’s forfeit</h2>
       ${F.choices.map((x, i) => `<button class="opt" data-a="choose" data-i="${i}" data-as="${F.by}">${esc(x.t)}</button>`).join('')}
-      ${F.dbl ? '' : `<div class="seg">${offers.map(kind => `<button class="chip hot" data-a="maxdare" data-val="${kind}" data-as="${F.by}">${SPECIAL[kind].icon} ${SPECIAL[kind].chip || 'Request ' + SPECIAL[kind].label.toLowerCase()}</button>`).join('')}</div>
-        ${media.length ? `<details class="camera-max"><summary>Max-heat camera prompts</summary><div class="seg">${media.map(kind => `<button class="chip hot" data-a="maxdare" data-val="${kind}" data-i="1" data-as="${F.by}">${SPECIAL[kind].icon} Max-heat ${kind}</button>`).join('')}</div></details>` : ''}`}
-      ${offer}${mode === 'solo' ? dblBtn : ''}${skip}</div>`, 'pop');
+      ${!F.dbl || offer ? `<details class="request-picker"><summary>Make a request</summary>
+        <div class="seg">${F.dbl ? '' : request('mix','Dare') +
+          (offers.includes('photo') ? request('photo','Photo with pose art') : '') +
+          (offers.includes('video') ? request('video','Video') : '') +
+          (F.bonus ? `<button class="chip" data-a="bonus">${esc(F.bonus.label)} bonus</button>` : '')}</div>${offer}</details>` : ''}
+      ${mode === 'solo' ? dblBtn : ''}${skip}</div>`, 'pop');
   }
   const CONTACT = { oral: 'oral', strip: 'undressing', feet: 'feet', kissing: 'kissing', penetration: 'sex', toys: 'toys', restraint: 'restraint', food: 'food', role: 'roleplay', public: 'outside the bedroom', 'supported-pose': 'supported pose' };
   function cardMeta(F, c) {

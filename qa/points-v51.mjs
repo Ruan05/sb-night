@@ -39,10 +39,11 @@ const hPts=p=>p.evaluate(()=>__hm.S.players.h.points);
 try {
  const p=await make();await setup(p,base,['feet']); // v6: photo/video are never setup exclusions
  assert.equal(await p.evaluate(()=>__hm.S.cap),4);
+ await p.evaluate(()=>{__hm.S.lvl=0;}); // Exercise reward spending after a deliberate cooldown.
  await win(p);
- assert.equal(await loc(p,'[data-a=maxdare][data-val=photo]').count(),2);
- assert.equal(await loc(p,'[data-a=maxdare][data-val=video]').count(),2);
- await click(p,'[data-a=maxdare][data-val=video]:not([data-i])');await hand(p);
+ assert.equal(await loc(p,'[data-a=maxdare][data-val=photo]').count(),1);
+ assert.equal(await loc(p,'[data-a=maxdare][data-val=video]').count(),1);
+ await click(p,'.request-picker summary');await click(p,'[data-a=maxdare][data-val=video]');await hand(p);
  assert.equal(await p.evaluate(()=>__hm.S.forfeit.chosen),null);
  await click(p,'[data-a=specialVote][data-val=no]');await hand(p);await click(p,'[data-a=skip]');
  await win(p);await click(p,'[data-a=skip]');
@@ -57,7 +58,7 @@ try {
  assert.equal(await hPts(p),0);assert.equal(await p.evaluate(()=>__hm.S.lvl),1);
  log('Two votes required to spend six points and increase heat');
 
- await win(p);await click(p,'[data-a=maxdare][data-val=next]');await hand(p);
+ await win(p);await p.evaluate(()=>__hm.doAct({a:'maxdare',val:'next'}));await hand(p);
  await click(p,'[data-a=specialVote][data-val=yes]');
  assert.equal(await p.evaluate(()=>Boolean(__hm.S.forfeit.chosen.r)),true);
  assert.equal(await p.evaluate(()=>__hm.S.rules.length),0);

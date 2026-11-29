@@ -176,12 +176,13 @@
       const idx = S.plan.findIndex(type => type === 'truth' || type === 'wyr');
       S.plan[idx >= 0 ? idx : 0] = 'media';
     }
-    S.round = 0; S.card = null; S.heat = null; S.splash = splash || 'new';
+    S.swapsUsed = 0; S.round = 0; S.card = null; S.heat = null; S.splash = splash || 'new';
     // Carried house rules are re-confirmed by both players when a new set starts.
     S.setOk = (S.rules || []).length ? { h: false, g: false } : null;
     S.phase = 'set';
   }
   function nextRound(rule, cid) {
+    S.swapsUsed = 0;
     if (S.phase === 'round') tickRules();
     addRule(rule, cid);
     // Wild Card: after every 4th played round, an event for both players.
@@ -221,7 +222,7 @@
         if (S.players.h.ready && S.players.g.ready) {
           S.noStakes = S.players.h.noStakes || S.players.g.noStakes;
           S.cap = S.noStakes ? 0 : TOP;
-          S.turn = rnd(2) ? 'h' : 'g'; S.set = 0; S.lvl = 0; startSet('new');
+          S.turn = rnd(2) ? 'h' : 'g'; S.set = 0; S.lvl = S.cap; startSet('new');
         }
         break;
       case 'len':
@@ -312,9 +313,24 @@
         if (S.phase !== 'round' || !c) return;
         S.paused = false; nextRound(); break;
       case 'pass':
-        if (S.phase !== 'round' || !c || c.type === 'wyr' || c.type === 'media' || from !== doer) return;
-        if (c.type === 'send' && c.chosen && !c.dbl) { c.chosen = null; c.choices = sendChoices(S.lvl, c.turn); S.timer = null; S.notice = 'Card swapped ✨'; break; }
-        dealCard(c.type === 'send' && c.dbl ? 'dare' : c.type, null, c.dbl ? doer : null); S.notice = 'Card swapped ✨'; break;
+      case 'swap': {
+        const round = S.phase === 'round', match = S.phase === 'match' && c && !c.revealed;
+        const allowed = a.a === 'swap' ? round || match : round && !S.paused && from === doer && !['wyr','media'].includes(c?.type);
+        if (!allowed || !c || !HMCards.swapsLeft(S) || (a.cid && a.cid !== c.id)) return;
+        S.swapsUsed = (S.swapsUsed || 0) + 1;
+        S.paused = false;
+        if (c.type === 'send' && c.chosen && !c.dbl) {
+          dealCard('send', c.lvl, c.turn);
+        } else {
+          dealCard(c.dbl ? 'dare' : c.type, c.lvl, c.dbl ? doer : c.turn);
+          if (c.dbl) {
+            S.card.dbl = c.dbl; S.card.roll = c.roll;
+            if (S.card.sec) S.card.sec *= 2;
+            if (S.card.rule) S.card.rule.n *= 2;
+          }
+        }
+        S.notice = 'Card swapped ✨'; break;
+      }
       case 'heat':
         if (S.phase !== 'heat' || S.heat[from] != null) return;
         S.heat[from] = a.val === 'max' ? 'max' : a.val === 'up' ? 'up' : 'stay';
@@ -336,12 +352,6 @@
         S.paused = false;
         if (S.timer) S.timer.end = Date.now() + S.pausedLeft;
         break;
-      case 'swap':
-        S.paused = false;
-        if (S.phase === 'round' && c && c.type !== 'wyr') { dealCard(c.dbl ? 'dare' : c.type, null, c.dbl ? doer : null); S.notice = 'Card swapped ✨'; }
-        else if (S.phase === 'round' && c) dealCard('wyr');
-        else if (S.phase === 'match' && !c.revealed) dealCard('match');
-        break;
       case 'cool':
         S.paused = false;
         S.rules = []; // cooling down also clears every house rule
@@ -350,7 +360,7 @@
         if (S.phase === 'heat') startSet('cool');
         else if (S.phase === 'set') S.splash = 'cool';
         else if (S.phase === 'match' && c && !c.revealed) dealCard('match');
-        else if (S.phase === 'round' && c) dealCard(c.type);
+        else if (S.phase === 'round' && c) nextRound();
         S.notice = 'Cooling down a notch 🧊';
         break;
       case 'cuddle': S.paused = false; S.cuddled = true; S.rules = []; S.finale = S.noStakes ? null : DECK.cuddle; finish(); break;
@@ -447,7 +457,7 @@
     return `<div class="overlay"><div class="sheet">
       <h2>Paused 🕊️</h2><p class="muted">No explanation needed. Pick what feels right.</p>
       <button class="btn" data-a="resume">Resume</button>
-      <button class="btn ghost" data-a="swap">Swap this card</button>
+      ${(S.phase === 'round' || (S.phase === 'match' && !S.card?.revealed)) ? `<button class="btn ghost" data-a="swap" data-cid="${esc(S.card?.id)}" ${HMCards.swapsLeft(S) ? '' : 'disabled'}>${HMCards.swapLabel(S,'Swap card')}</button>` : ''}
       ${S.lvl > 0 ? `<button class="btn ghost" data-a="cool">Cool down a level</button>` : ''}
       <button class="btn ghost" data-a="cuddle">${S.noStakes ? 'Wind down' : 'End with a cuddle'}</button></div></div>`;
   }
@@ -517,7 +527,7 @@
       <p class="lbl">Play style</p>
       <button class="chip ${draft.quiet ? 'sel' : ''}" data-local="quiet" aria-pressed="${!!draft.quiet}">Conversation only</button>
       <p class="fine">If either player chooses this, the night uses questions without dares or media.</p>
-      <p class="fine">Max heat is available. Photo and video requests rotate through eligible sets. You both choose whether to reveal them.</p>
+      <p class="fine">Nights start at XXX, with three shared swaps per round. Photo and video requests rotate through eligible sets. You both choose whether to reveal them.</p>
       ${mode === 'solo' && me === 'h' ? lengthOptions() : ''}
       <button class="btn" data-local="ready">I’m ready</button>
       <p class="fine">Heat only goes up when you <b>both</b> secretly vote for it. You can pause, swap any card or cool down at any time.</p>
@@ -595,7 +605,7 @@
             : '<p class="muted">Both players approve before the idea is shown.</p><button class="btn" data-a="mediaVote" data-val="yes">Reveal together</button>'}
         ${skip}</div>`, 'pop');
     }
-    const passBtn = mine ? `<button class="btn link" data-a="pass" data-as="${doer}">Swap card ↻</button>` : '';
+    const passBtn = mine ? `<button class="btn link" data-a="pass" data-cid="${esc(c.id)}" data-as="${doer}" ${HMCards.swapsLeft(S) ? '' : 'disabled'}>${HMCards.swapLabel(S,'Swap card')}</button>` : '';
     const canDouble = (c.type === 'dare' || (c.type === 'send' && c.chosen)) && !c.dbl && !S.timer;
     const dblBtn = canDouble && mine ? `<button class="btn ghost dbl" data-a="double" data-as="${doer}">🎲 Double or nothing</button><p class="fine dblhint">Roll against ${esc(nm(other(doer)))}: win and skip it, lose and draw a card at this heat for double time.</p>` : '';
     const rule = c.type === 'send' ? c.chosen && c.chosen.rule : c.rule;
