@@ -99,16 +99,30 @@
     return total;
   }
   const bowling = {
-    name: 'Velvet Lanes', emoji: '🎳', desc: 'Aim, add hook and play frames with strike, spare and gutter scoring.',
+    name: 'Velvet Lanes', emoji: '🎳', desc: 'Slide Line onto the pocket just off centre, add Power for carry. Strike, spare and gutter scoring over frames.',
     category: 'skill', formats: true,
     init(g) { g.b = { h: newBowler(), g: newBowler() }; g.count = g.format === 'quick' ? 3 : g.format === 'challenge' ? 10 : 5; g.roll = null; },
     readMove,
     move(g, from, a) {
       if (a.k !== 'bowl' || !integer(a.aim, 0, 100) || !integer(a.power, 0, 100)) return false;
       const p = g.b[from], foe = H().other(from), lastFrame = p.frames.length === g.count - 1;
+      // Ball line: the aim slider steers, power adds drift, and the carry window grows smoothly
+      // with power (5–10) — no cliff that turns any strong roll into a strike. Pins fall two
+      // ways: struck directly, or toppled by a neighbour (pin action, radius 9). A strong roll
+      // into the pocket (|x-50| ≤ 4 at power ≥ 70) sweeps the rack, like real carry.
+      p.aim = a.aim; p.power = a.power;
       const x = 50 + (a.aim - 50) * 1.12 + (a.power - 65) * 0.28;
       const gutter = x < 24 || x > 76;
-      const hit = gutter ? [] : p.pins.filter(i => Math.abs(pinRows[i][0] - x - (31-pinRows[i][1]) * (a.aim - 50) / 120) < (a.power > 62 ? 19 : 10));
+      const carry = 5 + a.power * 0.05;
+      const line = i => Math.abs(pinRows[i][0] - x - (31 - pinRows[i][1]) * (a.aim - 50) / 120);
+      const direct = gutter ? [] : p.pins.filter(i => line(i) < carry);
+      // pin action: only a solidly struck pin (well inside the carry window) drives through
+      // the rack and topples its neighbours; a graze just deflects.
+      const solid = direct.filter(i => line(i) < carry * 0.55);
+      const chain = gutter ? [] : solid.flatMap(i => p.pins.filter(j => !direct.includes(j)
+        && Math.hypot(pinRows[j][0] - pinRows[i][0], pinRows[j][1] - pinRows[i][1]) < 9));
+      const pocket = !gutter && Math.abs(x - 50) <= 3 && a.power >= 70;
+      const hit = pocket ? p.pins.slice() : [...new Set(direct.concat(chain))];
       p.pins = p.pins.filter(i => !hit.includes(i)); p.now.push(hit.length);
       const [first, second] = p.now;
       g.roll = { x: clamp(Math.round(x), 8, 92), hit: hit.length, gutter, down: hit };
@@ -130,7 +144,7 @@
         <div class="lane-wood"></div>${pinRows.map(([x,y],i) => spot(p.pins.includes(i) ? 'sport-pin' : 'sport-pin down', x,y)).join('')}
         ${g.roll ? `<i class="bowling-ball" style="--x:${g.roll.x}%;--y:${g.roll.gutter ? 37 : 25}%"></i>` : ''}</div>
         <div class="sport-meta"><span>Frame ${Math.min(g.count,p.frames.length+1)}/${g.count}</span><span>${g.roll ? g.roll.gutter ? 'Gutter' : g.roll.hit === 10 ? 'Strike!' : g.roll.hit + ' pins' : 'First roll'}</span></div>
-        ${mine ? sliders(50, 68, 'Line') + '<button class="btn" data-a="mv" data-k="bowl">Roll</button>' : ''}`;
+        ${mine ? sliders(p.aim ?? 50, p.power ?? 45, 'Line') + '<button class="btn" data-a="mv" data-k="bowl">Roll</button>' : ''}`;
     },
     mark: () => '🎳',
   };

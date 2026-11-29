@@ -258,8 +258,40 @@
     { cups: 3, shots: format === 'quick' ? 4 : 6, radius: 0.094 };
   const remaining = cups => cups.filter(Boolean).length;
   const trackShots = g => g.attempts || (g.attempts = { h: 0, g: 0 });
+  // Drag feedback, visual only: a ghost ball and a dashed arc follow the finger while you aim.
+  // Nothing is committed until the global swipe handler fires the throw on release.
+  document.addEventListener('pointerdown', event => {
+    const field = event.target.closest ? event.target.closest('[data-swipe="pong"]') : null;
+    if (!field || event.button !== 0) return;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'pong-arc'); svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('preserveAspectRatio', 'none');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    svg.appendChild(path);
+    const ghost = document.createElement('i');
+    ghost.className = 'pghost';
+    field.append(svg, ghost);
+    const place = ev => {
+      const r = field.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+      const y = Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height));
+      ghost.style.setProperty('--x', x); ghost.style.setProperty('--y', y);
+      const apex = Math.max(3, Math.min(y, 92 - (92 - y) * 0.45) - 7);
+      path.setAttribute('d', `M50 92 Q ${(50 + x * 100) / 2} ${apex} ${x * 100} ${y * 100}`);
+    };
+    place(event);
+    const move = ev => place(ev);
+    const stop = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', stop);
+      document.removeEventListener('pointercancel', stop);
+      svg.remove(); ghost.remove();
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', stop);
+    document.addEventListener('pointercancel', stop);
+  });
   G2.pong = {
-    name: 'Beer Pong', emoji: '🥤', desc: 'Three cups each. Swipe through a cup to sink it. Six throws per player.', formats: true,
+    name: 'Beer Pong', emoji: '🥤', desc: 'Drag from the ball and let go — it lands where you release. Sink their three cups in six throws.', formats: true,
     init(g) {
       const { cups } = pongRules(g.format);
       g.cups = { h: Array(cups).fill(1), g: Array(cups).fill(1) };
@@ -274,6 +306,8 @@
       if (attempts[from] >= rules.shots) return false;
       const hit = positions.findIndex(([cx, cy], i) => cups[i] && (x - cx) ** 2 + (y - cy) ** 2 < rules.radius ** 2);
       g.last = { x, y, hit: hit >= 0, by: from };
+      // the view switches racks right after a throw, so each rack keeps its own last-landing mark.
+      g.marks = g.marks || {}; g.marks[foe] = { x, y, hit: hit >= 0 };
       attempts[from]++;
       if (hit >= 0) cups[hit] = 0;
       g.event = hit >= 0 ? ('Cup sunk! ' + moment(foe, 10)).trim() : 'Miss';
@@ -290,15 +324,17 @@
       const target = g.last && g.winner ? other(g.last.by) : other(g.turn);
       const positions = g.cups[target].length === 6 ? LEGACY_CUPS : PONG_CUPS;
       const cups = g.cups[target].map((a, i) => a ? `<i class="cup" style="--x:${positions[i][0]};--y:${positions[i][1]}"></i>` : '').join('');
+      const mark = g.marks && g.marks[target];
+      const markEl = mark ? `<i class="pmark ${mark.hit ? 'hit' : ''}" style="--x:${Math.max(0, Math.min(1, mark.x))};--y:${Math.max(0, Math.min(1, mark.y))}"></i>` : '';
       const ball = g.last && g.last.by === other(target)
-        ? `<i class="pball ${g.last.hit ? 'in' : ''}" style="--x:${Math.max(0, Math.min(1, g.last.x))};--y:${Math.max(0, Math.min(1, g.last.y))}"></i>` : '';
+        ? `<i class="pball ${g.last.hit ? 'in' : ''}" style="--x:${Math.max(0, Math.min(1, g.last.x))};--y:${Math.max(0, Math.min(1, g.last.y))};--apex:${Math.max(3, Math.min(g.last.y, 92 - (92 - g.last.y) * 0.45) - 7).toFixed(1)}"></i>` : '';
       const { shots } = pongRules(g.format);
       const attempts = g.attempts || { h: 0, g: 0 };
-      const score = ['h', 'g'].map(k => `<span>${esc(nm(k))}<b>${g.cups[other(k)].length - remaining(g.cups[other(k)])} sunk</b><small>${attempts[k]} / ${shots} throws</small></span>`).join('');
+      const score = ['h', 'g'].map(k => `<span>${esc(nm(k))}<b>${g.cups[other(k)].length - remaining(g.cups[other(k)])}/${g.cups[other(k)].length} cups</b><small>${attempts[k]} / ${shots} throws</small></span>`).join('');
       return `<div class="pong-score">${score}</div>
         ${g.event ? `<p class="notice" role="status">${esc(g.event)}</p>` : ''}
-        <div class="pongfield" ${mine ? 'data-swipe="pong"' : ''}>${cups}${ball}<i class="pstart">${mine ? '⚪' : ''}</i><span class="plab">${esc(nm(target))}’s cups</span></div>
-        ${mine ? '<p class="muted small">Swipe up from the ball and release over a cup.</p>' : ''}`;
+        <div class="pongfield" ${mine ? 'data-swipe="pong"' : ''}>${cups}${markEl}${ball}<i class="pstart">${mine ? '⚪' : ''}</i><span class="plab">${esc(nm(target))}’s cups</span></div>
+        ${mine ? `<p class="muted small">Press the ball, drag up and let go — the ball lands where you release. Aim inside ${esc(nm(target))}’s cups.</p>` : ''}`;
     },
     mark: () => '🥤',
   };

@@ -124,8 +124,6 @@ body.print-edition {background:#201c2b;}
 
 .pong-score b { font-size: 1.05rem; }
 .pong-score small { color: var(--mut); }
-.pongfield { aspect-ratio: 1 / 1; }
-.pongfield .cup { width: 16%; }
 
 .archery { display: grid; gap: 8px; }
 .archery .hmd-archwrap { width: min(100%, 310px); }
