@@ -12,7 +12,17 @@
   const num = v => (Number.isFinite(+v) ? +v : 0);
 
   let S = null, me = 'h', mode = null, bus = null, skew = 0, net = 'offline';
-  let matchFormat = 'classic';
+  let matchFormat = 'classic', category = 'all', sessionPlan = 'quick';
+  const playlists = { quick: ['darts','ring','golf'], classic: ['archery','relay','cards','bowling','words'] };
+  const groupOf = (id, G) => G.category || (id === 'keys' ? 'co-op' : ['quiz','draw','charades'].includes(id) ? 'party' : ['darts','golf','pool','pong','hockey'].includes(id) ? 'skill' : G.rt ? 'arcade' : 'table');
+  const neutral = () => !!(S && (S.noStakes || S.g?.quiet));
+  let sound = false;
+  function theme() {
+    let selected;
+    try { selected = localStorage.getItem('hm-style'); } catch (_) {}
+    document.body.classList.toggle('print-edition', selected === 'print' || new URLSearchParams(location.search).get('theme') === 'print');
+  }
+  theme();
   let lastHolder = null, draft = { ceil: 2, nos: [] }, joinTimer = null, soloPeek = null;
   const joinCode = new URLSearchParams(location.search).get('join');
 
@@ -41,6 +51,7 @@
   const sexOf = k => (S && S.players[k] && S.players[k].sex) || null;
   const pairSex = k => { const a = sexOf(k), b = sexOf(other(k)); return a && b && a !== b ? a : null; };
   function trig(kind, active) {
+    if (neutral()) return '';
     const ban = nos(), sx = pairSex(active), G = window.SEXED && SEXED[kind] && SEXED[kind][S.lvl];
     if (sx && G && G[sx] && !G[sx][1].some(x => ban.has(x)) && rnd(3)) return fill(G[sx][0], active);
     for (let L = S.lvl; L >= 0; L--) if (!(TRIGGERS[kind + 'Tags'][L] || []).some(x => ban.has(x))) return fill(TRIGGERS[kind][L], active);
@@ -128,9 +139,7 @@
           const [a, b] = g.open;
           if (g.cards[a] === g.cards[b]) {
             g.taken[a] = g.taken[b] = from; g.score[from]++; g.open = [];
-            const L = S.lvl;
-            const acts = DECK.dice.act[L].filter(x => !(nos().has('oral') && /suck|lick/i.test(x)));
-            g.moment = `${nm(from)} found ${g.cards[a]}! ${nm(other(from))}, ${acts[rnd(acts.length)].toLowerCase()} ${fill(DECK.dice.place[L][rnd(6)], other(from))} for ${L >= 3 ? 20 : 10} seconds.`;
+            g.moment = `${nm(from)} found ${g.cards[a]}! ${moment(other(from), 10)}`;
             if (Object.keys(g.taken).length === 12) g.winner = g.score.h === g.score.g ? 'draw' : (g.score.h > g.score.g ? 'h' : 'g');
           }
         }
@@ -247,10 +256,10 @@
     },
   };
 
-  Object.assign(GAMES, window.HM_GAMES || {}, window.HM_GAMES2 || {}, window.HM_GAMES3 || {}, window.HM_GAMES4 || {}, window.HM_GAMES5 || {}, window.HM_TABLE_GAMES || {});
-  const ORDER = ['worms', 'lane', 'hill', 'flight', 'snake', 'g2048', 'stack', 'darts', 'golf', 'ring', 'ludo', 'pool', 'hockey', 'quick', 'draw', 'charades', 'quiz', 'pong', 'chess', 'keys', 'ship', 'c4', 'dots', 'memo', 'rps', 'pig', 'ttt'];
+  Object.assign(GAMES, window.HM_GAMES || {}, window.HM_GAMES2 || {}, window.HM_GAMES3 || {}, window.HM_GAMES4 || {}, window.HM_GAMES5 || {}, window.HM_TABLE_GAMES || {}, window.HM_SPORTS || {}, window.HM_WORD_CARDS || {}, window.HM_MICRO || {});
+  const ORDER = ['relay','golf','darts','archery','basket','slice','tank','cards','bowling','words','worms', 'lane', 'hill', 'flight', 'snake', 'g2048', 'stack', 'darts', 'golf', 'ring', 'ludo', 'pool', 'hockey', 'quick', 'draw', 'charades', 'quiz', 'pong', 'chess', 'keys', 'ship', 'c4', 'dots', 'memo', 'rps', 'pig', 'ttt'];
   const FORMATS = { quick: 'Quick', classic: 'Classic', challenge: 'Challenge' };
-  const FORMATTED = new Set(['worms', 'lane', 'hill', 'flight', 'darts', 'golf', 'ring']);
+  const FORMATTED = new Set(['worms', 'lane', 'hill', 'flight', 'darts', 'golf', 'ring', ...Object.keys(GAMES).filter(id => GAMES[id].formats)]);
   const SPECIAL = {
     act: { label: 'Max-heat dare', icon: '🔥' },
     photo: { label: 'Photo prompt', icon: '📸' },
@@ -258,19 +267,24 @@
   };
   const mediaReady = kind => !nos().has('photos') && ['h', 'g'].every(k => S.players[k].media?.includes(kind));
   function moment(doer, sec) {
+    if (neutral()) return '';
     const L = S.lvl, acts = DECK.dice.act[L].filter(x => !(nos().has('oral') && /suck|lick/i.test(x)));
     const tsx = pairSex(other(doer)), GP = window.SEXED && SEXED.places[L] && tsx ? SEXED.places[L][tsx] : null;
     const places = GP || DECK.dice.place[L];
     return `${nm(doer)}: ${acts[rnd(acts.length)].toLowerCase()} ${fill(places[rnd(places.length)], doer)} for ${sec || (L >= 3 ? 20 : 10)} seconds.`;
   }
-  window.HM = { rnd, esc, other, fill, trig: (k, a) => trig(k, a), moment, nm: k => nm(k), get S() { return S; }, get me() { return me; }, get mode() { return mode; } };
+  function milestone(g, who, label, tag) {
+    if (g.quiet || S.noStakes || !['h','g'].includes(who) || (tag && (S.lvl < 2 || nos().has(tag)))) return;
+    g.bonus = { who, label, tag: tag || null };
+  }
+  window.HM = { action: a => doAct(a), milestone, quiet: neutral, get clockOffset() { return skew; }, rnd, esc, other, fill, trig: (k, a) => trig(k, a), moment, nm: k => nm(k), get S() { return S; }, get me() { return me; }, get mode() { return mode; } };
 
   // ================= STATE =================
   const newPlayer = () => ({ name: '', ready: false, ceil: 3, nos: [], wins: 0, sex: null, mercy: 0 });
   function freshState() {
     return { v: 1, phase: 'lobby', lvl: 0, cap: 3, chooser: 'h', gameId: null, g: null, result: null, forfeit: null,
       players: { h: newPlayer(), g: newPlayer() }, timer: null, paused: false, pausedLeft: 0, stakes: null,
-      guestTok: null, played: 0, used: {}, notice: '', cuddled: false, history: [], rules: [] };
+      noStakes: false, playlist: null, guestTok: null, played: 0, used: {}, notice: '', cuddled: false, history: [], rules: [] };
   }
 
   function dealForfeit(loser, lv, n, filt) {
@@ -308,6 +322,12 @@
     const w = S.g.winner; S.played++;
     S.rules = (S.rules || []).filter(r => r.night || (r.until != null ? r.until > S.played : r.at >= S.played));
     S.history.push({ id: S.gameId, w });
+    if (neutral()) {
+      if (w !== 'draw') S.players[w].wins++;
+      S.chooser = w === 'draw' ? other(S.chooser) : other(w);
+      S.wild = null; S.forfeit = null; S.timer = null; S.phase = 'menu'; S.notice = 'Match complete';
+      return;
+    }
     if (w === 'draw') {
       S.notice = '';
       S.forfeit = { tie: true, chosen: tieCard(S.lvl) };
@@ -318,7 +338,7 @@
       const L = other(w);
       S.streak = S.streak && S.streak.k === w ? { k: w, n: S.streak.n + 1 } : { k: w, n: 1 };
       const hat = S.streak.n >= 3 && S.streak.n % 3 === 0;
-      S.forfeit = { by: w, for: L, choices: dealForfeit(L, null, hat ? 5 : 3), chosen: null, hat, lv: null, special: ['act', ...['photo', 'video'].filter(mediaReady)] };
+      S.forfeit = { by: w, for: L, choices: dealForfeit(L, null, hat ? 5 : 3), chosen: null, hat, lv: null, bonus: S.g.bonus?.who === L ? S.g.bonus : null, special: ['act', ...['photo', 'video'].filter(mediaReady)] };
       S.chooser = L;
       S.notice = hat ? `🎩 HAT-TRICK! ${nm(w)} won 3 in a row — five forfeits to choose from.`
         : S.streak.n === 2 ? `🔥 ${nm(w)} is on a streak — and earns a 30-second bonus challenge if you both want it.` : '';
@@ -331,9 +351,9 @@
     S.phase = 'result'; S.timer = null;
   }
 
-  const NONIDEMPOTENT = ['start', 'choose', 'maxdare', 'specialVote', 'skip', 'done', 'swap', 'cool', 'cuddle', 'finish', 'menu', 'mv', 'go'];
+  const NONIDEMPOTENT = ['start', 'playlist', 'bonus', 'backplay', 'choose', 'maxdare', 'specialVote', 'skip', 'done', 'swap', 'cool', 'cuddle', 'finish', 'menu', 'mv', 'go'];
   function act(from, a) {
-    if (!S || (S.paused && !['resume', 'swap', 'cool', 'cuddle', 'skip', 'rtEnd'].includes(a.a))) return;
+    if (!S || (S.paused && !['resume', 'swap', 'cool', 'cuddle', 'skip', 'rtEnd', 'backplay'].includes(a.a))) return;
     if (a.sv != null && a.sv !== S.v && NONIDEMPOTENT.includes(a.a) && !(a.a === 'mv' && S.gameId && GAMES[S.gameId].simul)) return;
     const P = S.players[from], F = S.forfeit;
     switch (a.a) {
@@ -341,17 +361,29 @@
         if (S.phase !== 'setup' || P.ready) return;
         P.name = String(a.name || '').trim().slice(0, 20) || (from === 'h' ? 'Player 1' : 'Player 2');
         P.sex = a.sex === 'm' || a.sex === 'f' ? a.sex : null; P.ceil = Math.max(0, Math.min(LEVELS.length - 1, a.ceil | 0)); P.nos = (Array.isArray(a.nos) ? a.nos : []).filter(x => TAGS.some(t => t[0] === x));
+        P.noStakes = a.quiet === true;
         P.media = (Array.isArray(a.media) ? a.media : []).filter(x => x === 'photo' || x === 'video'); P.ready = true;
-        if (S.players.h.ready && S.players.g.ready) { S.cap = Math.min(S.players.h.ceil, S.players.g.ceil); S.chooser = rnd(2) ? 'h' : 'g'; S.phase = 'menu'; }
+        if (S.players.h.ready && S.players.g.ready) { S.noStakes = S.players.h.noStakes || S.players.g.noStakes; S.cap = S.noStakes ? 0 : Math.min(S.players.h.ceil, S.players.g.ceil); S.chooser = rnd(2) ? 'h' : 'g'; S.phase = 'menu'; }
+        break;
+      case 'playlist':
+        if (S.phase !== 'menu' || from !== S.chooser) return;
+        if (a.val === 'clear') { S.playlist = null; break; }
+        if (!Object.hasOwn(playlists, a.val)) return;
+        S.playlist = { name: a.val, next: 0 };
         break;
       case 'start': {
         if (S.phase !== 'menu' || from !== S.chooser || !Object.hasOwn(GAMES, a.id) || (GAMES[a.id].duoOnly && mode === 'solo')) return;
+        if (a.k === 'next') {
+          const list = S.playlist && playlists[S.playlist.name];
+          if (!list || list[S.playlist.next] !== a.id) return;
+          S.playlist.next++;
+        }
         S.wild = null; S.gameId = a.id; S.g = { turn: S.chooser, winner: null, id: token().slice(0, 8),
-          format: FORMATTED.has(a.id) && Object.hasOwn(FORMATS, a.val) ? a.val : 'classic' }; GAMES[a.id].init(S.g);
+          quiet: S.noStakes || a.k === 'practice', format: FORMATTED.has(a.id) && Object.hasOwn(FORMATS, a.val) ? a.val : 'classic' }; GAMES[a.id].init(S.g);
         S.phase = 'play'; S.notice = ''; break;
       }
       case 'mv': {
-        if (S.phase !== 'play' || S.paused || S.g.winner || GAMES[S.gameId].rt) return;
+        if (S.phase !== 'play' || S.paused || S.g.winner || (a.gid && a.gid !== S.g.id) || GAMES[S.gameId].rt) return;
         const G = GAMES[S.gameId];
         if (!G.simul && from !== S.g.turn) return;
         if (!G.move(S.g, from, a)) return;
@@ -363,6 +395,14 @@
       case 'go':
         if (S.phase === 'play' && S.g.winner) { endGame(); break; }
         return;
+      case 'backplay':
+        if (S.phase !== 'play' || !S.paused) return;
+        S.g = null; S.gameId = null; S.timer = null; S.paused = false; S.phase = 'menu'; break;
+      case 'bonus':
+        if (S.phase !== 'result' || !F?.bonus || F.dbl || F.request || from !== F.by) return;
+        if (F.bonus.tag && (S.lvl < 2 || nos().has(F.bonus.tag))) return;
+        F.request = { kind: 'bonus', level: S.lvl };
+        break;
       case 'maxdare': {
         if (S.paused || S.phase !== 'result' || !F || F.tie || from !== F.by || F.request || F.dbl) return;
         const kind = a.val;
@@ -375,9 +415,13 @@
         const { kind, level } = F.request;
         F.request = null;
         if (a.val !== 'yes') { S.notice = 'Choose another forfeit or skip the stakes.'; break; }
-        const card = specialCard({ for: F.for, kind, lv: level });
+        const card = kind === 'bonus'
+          ? F.bonus?.tag === 'strip'
+            ? (!nos().has('strip') && level >= 2 ? { t: 'If you both want to, remove one item you choose. You can skip.' , sec: 0 } : null)
+            : dealForfeit(F.for, level, 1, x => !x.r)[0]
+          : specialCard({ for: F.for, kind, lv: level });
         if (!card) { S.notice = 'No matching prompt is available at this heat.'; break; }
-        F.kind = kind; F.lv = level; F.chosen = card; F.choices = null; S.phase = 'forfeit';
+        F.kind = kind === 'bonus' ? null : kind; F.lv = level; F.chosen = card; F.choices = null; S.phase = 'forfeit';
         break;
       }
       case 'skip':
@@ -439,8 +483,8 @@
           S.phase = 'menu'; S.stakes = null;
         }
         break;
-      case 'pause': if (S.paused) return; S.paused = true; if (S.timer) S.pausedLeft = Math.max(0, S.timer.end - Date.now()); break;
-      case 'resume': if (!S.paused) return; S.paused = false; if (S.timer) S.timer.end = Date.now() + S.pausedLeft; break;
+      case 'pause': if (S.paused) return; S.paused = true; if (S.gameId === 'words' && S.g?.started) S.g.wordPause = Date.now(); if (S.timer) S.pausedLeft = Math.max(0, S.timer.end - Date.now()); break;
+      case 'resume': if (!S.paused) return; S.paused = false; if (S.g?.wordPause) { S.g.started += Date.now() - S.g.wordPause; delete S.g.wordPause; } if (S.timer) S.timer.end = Date.now() + S.pausedLeft; break;
       case 'cool':
         S.paused = false; S.lvl = Math.max(0, S.lvl - 1); S.rules = []; S.notice = 'Stakes lowered a notch 🧊';
         if (F && !F.tie && S.phase === 'result') { F.request = null; F.lv = S.lvl; F.choices = dealForfeit(F.for); }
@@ -466,7 +510,7 @@
     const s = clone(S);
     s.guestTok = null; s.cap = null; s.used = {};
     s.players.h.ceil = null; s.players.h.nos = [];
-    delete s.players.h.media; delete s.players.g.media;
+    delete s.players.h.media; delete s.players.g.media; delete s.players.h.noStakes; delete s.players.g.noStakes; if (s.g) delete s.g.arena;
     if (s.g && GAMES[s.gameId] && GAMES[s.gameId].view) GAMES[s.gameId].view(s.g, 'g');
     if (s.g && s.gameId === 'rps' && !(s.g.p.h && s.g.p.g)) s.g.p.h = s.g.p.h ? 'x' : null;
     if (s.forfeit && s.forfeit.by === 'h' && !s.forfeit.chosen) s.forfeit.choices = null;
@@ -482,7 +526,7 @@
     render();
   }
   function doAct(a) {
-    if (S) a.sv = S.v;
+    if (S) { a.sv = S.v; if (a.a === 'mv' && S.g) a.gid = S.g.id; }
     if (mode === 'solo') return act(a.as || soloWho(), a);
     if (bus.isHost) return act('h', a);
     if (!bus.send('act', a)) flash('Reconnecting — try again in a sec');
@@ -527,6 +571,7 @@
       ${S.forfeit && ['forfeit', 'result'].includes(S.phase) ? '<button class="btn ghost" data-a="skip">Skip forfeit</button>' : ''}
       ${S.forfeit && (S.phase === 'forfeit' || S.forfeit.tie) ? `<button class="btn ghost" data-a="swap">Swap this forfeit</button>` : ''}
       ${S.lvl > 0 || S.forfeit?.lv > S.lvl || S.forfeit?.request || S.rules?.length ? `<button class="btn ghost" data-a="cool">Lower the stakes</button>` : ''}
+      ${S.phase === 'play' ? '<button class="btn ghost" data-a="backplay">End match and return to games</button>' : ''}
       <button class="btn ghost" data-a="cuddle">End with a cuddle</button></div></div>`;
   }
   let rt = null;
@@ -553,14 +598,15 @@
   function landing() {
     document.body.dataset.heat = 'flirty';
     const rd = !joinCode && load('hm-state'), rs = !joinCode && load('hm-solo');
-    $app.innerHTML = `<main class="center landing"><div class="logo">🎲</div><h1>Hot Moves</h1>
+    $app.innerHTML = `<main class="center landing arcade-landing"><div class="marquee-art" aria-hidden="true"><div class="marquee-grid"></div><i></i><i></i></div><h1>Hot Moves</h1>
       <p class="tag">${Object.keys(GAMES).length} two-player games with optional forfeits.</p>
       ${joinCode ? `<p class="invite">You’ve been challenged 😏</p>` : ''}
       ${joinCode ? `<button class="btn" data-local="join">Accept the challenge</button>`
         : `<button class="btn" data-local="host">Start · two phones</button><button class="btn ghost" data-local="solo">Play on one phone</button>
           ${rd && rd.phase !== 'lobby' ? `<button class="btn link" data-local="resumeDuo">Resume our two-phone game</button>` : ''}
           ${rs ? `<button class="btn link" data-local="resumeSolo">Resume our one-phone game</button>` : ''}`}
-      ${joinCode ? '' : `<a class="btn link" href="sb/">🕯️ Or play Slow Burn — the truth & dare journey</a>`}
+      ${joinCode ? '' : `<a class="btn link" href="sb/">Open Slow Burn</a>
+      ${rd || rs ? '<button class="btn link" data-local="clear_saves">Clear saved Hot Moves nights</button>' : ''}`}
       <p class="fine">For adults 18+. No accounts. Photo and video prompts use your own camera outside the game.</p></main>`;
   }
   function lobby() {
@@ -581,6 +627,9 @@
       <div class="seg">${LEVELS.map((_, i) => i).map(i => `<button class="chip ${draft.ceil === i ? 'sel' : ''}" data-local="ceil" data-v="${i}">${LEVELS[i].emoji} ${LEVELS[i].name}</button>`).join('')}</div>
       <p class="lbl">Off the table <span class="muted">(tap to exclude)</span></p>
       <div class="tags">${TAGS.map(([k, l]) => `<button class="chip ${draft.nos.includes(k) ? 'no' : ''}" data-local="no" data-v="${k}">${draft.nos.includes(k) ? '🚫 ' : ''}${esc(l)}</button>`).join('')}</div>
+      <p class="lbl">Stakes this night</p>
+      <button class="chip ${draft.quiet ? 'sel' : ''}" data-local="quiet" aria-pressed="${!!draft.quiet}">Play without forfeits</button>
+      <p class="fine">If either player chooses this, the whole night is game-only.</p>
       <p class="lbl">Optional camera prompts</p>
       <div class="seg">${['photo', 'video'].map(kind => `<button class="chip ${draft.media?.includes(kind) ? 'sel' : ''}" data-local="media" data-v="${kind}" aria-pressed="${!!draft.media?.includes(kind)}">${SPECIAL[kind].icon} Allow ${kind}</button>`).join('')}</div>
       <p class="fine">Each format needs both players to opt in. You can decline any request. The app never opens your camera or receives files.</p>
@@ -589,12 +638,27 @@
   }
   function menu() {
     const mine = mode === 'solo' || me === S.chooser;
-    shell(`<div class="center">${S.wild ? `<div class="card wild"><p class="kicker">🃏 Wild card — both of you</p>${esc(S.wild)}</div>` : ''}${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
+    const ids = [...new Set([...ORDER, ...Object.keys(GAMES)])].filter(id => GAMES[id]);
+    const groups = [['all','All'],['arcade','Arcade'],['skill','Skill'],['table','Table'],['party','Party'],['co-op','Co-op']];
+    const next = S.playlist ? playlists[S.playlist.name]?.[S.playlist.next] : null;
+    const last = S.history?.at(-1)?.id;
+    const start = (id, kind, label, style = 'chip') => `<button class="${style}" data-a="start" data-id="${id}" data-k="${kind}" data-as="${S.chooser}">${esc(label)}</button>`;
+    shell(`<div class="center night-menu">
+      ${S.wild ? `<div class="card wild"><p class="kicker">Wild card</p>${esc(S.wild)}</div>` : ''}${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
       <h2>${mine ? `${esc(nm(S.chooser))}, pick a game` : `${esc(nm(S.chooser))} is picking a game…`}</h2>
-      ${S.played ? `<p class="muted">Loser of the last game picks.</p>` : ''}
-      ${mine ? `<label class="format-choice">Match format <select id="match-format">${Object.entries(FORMATS).map(([k, label]) => `<option value="${k}" ${k === matchFormat ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
-      <p class="fine">Applies to cards marked “Formats”. Quick is shorter. Challenge changes the course or rules.</p>` : ''}
-      <div class="games">${ORDER.concat(Object.keys(GAMES).filter(k => !ORDER.includes(k))).filter(id => GAMES[id]).map(id => { const G = GAMES[id], off = G.duoOnly && mode === 'solo'; return `<button class="gcard ${G.rt ? 'live' : ''}" ${mine && !off ? `data-a="start" data-id="${id}" data-as="${S.chooser}"` : 'disabled'}><span>${G.emoji}</span><b>${esc(G.name)}</b><small>${esc(off ? 'Needs two phones' : G.desc)}</small>${G.rt && FORMATTED.has(id) ? '<em>LIVE · FORMATS</em>' : G.rt ? '<em>LIVE</em>' : FORMATTED.has(id) ? '<em>FORMATS</em>' : ''}</button>`; }).join('')}</div>
+      ${mine ? `<section class="night-path"><div><h3>Start a night</h3><p>${S.noStakes ? 'Game-only session' : 'Pick a short game lineup or browse freely.'}</p></div>
+        ${S.playlist
+          ? (next ? start(next,'next','Next · ' + GAMES[next].name,'btn') : '<b>Lineup complete</b>') + '<button class="chip" data-a="playlist" data-val="clear">Clear lineup</button>'
+          : '<div class="seg"><button class="chip hot" data-a="playlist" data-val="quick">Quick · 3 games</button><button class="chip" data-a="playlist" data-val="classic">Full · 5 games</button></div>'}
+      </section>` : ''}
+      ${mine ? `<div class="menu-tools">${last && GAMES[last] ? start(last,'rematch','Rematch') : ''}<button class="chip" data-a="practice" data-as="${S.chooser}">Practice darts</button><button class="chip" data-local="sound" aria-pressed="${sound}">${sound ? 'Mute sound' : 'Turn on sound'}</button><button class="chip" data-local="theme">${document.body.classList.contains('print-edition') ? 'Marquee art' : 'Print style'}</button></div>
+        <label class="format-choice">Match format <select id="match-format">${Object.entries(FORMATS).map(([k, label]) => `<option value="${k}" ${k === matchFormat ? 'selected' : ''}>${label}</option>`).join('')}</select></label>` : ''}
+      <div class="library-title"><h3>Game library</h3><span>${ids.length} games</span></div>
+      <div class="library-filters" aria-label="Game category">${groups.map(([k,label])=>`<button class="chip ${category===k?'sel':''}" data-local="category" data-v="${k}" aria-pressed="${category===k}">${label}</button>`).join('')}</div>
+      <div class="games">${ids.filter(id=>category==='all'||category===groupOf(id,GAMES[id])).map(id => {
+        const G=GAMES[id], off=G.duoOnly&&mode==='solo';
+        return `<button class="gcard ${G.rt ? 'live' : ''}" data-theme="${groupOf(id,G)}" ${mine&&!off?`data-a="start" data-id="${id}" data-as="${S.chooser}"`:'disabled'}><span>${G.emoji}</span><b>${esc(G.name)}</b><small>${esc(off?'Needs two phones':G.desc)}</small>${FORMATTED.has(id)?'<em>FORMATS</em>':G.rt?'<em>LIVE</em>':''}</button>`;
+      }).join('')}</div>
       <button class="btn link" data-a="finish">Finish for tonight</button></div>`);
   }
   function play(peek) {
@@ -604,7 +668,13 @@
       const ctx = {
         me: mode === 'solo' ? 'h' : me, solo: mode === 'solo', isHost: mode === 'solo' || (bus && bus.isHost), g: clone(g), lvl: S.lvl,
         send: d => { if (mode === 'duo' && bus) bus.send('rt', Object.assign({ gid: g.id }, d)); },
-        paused: () => !!(S && S.paused),
+        paused: () => !!(S && (S.paused || (mode === 'duo' && !bus?.open))),
+        checkpoint: state => {
+          if (S?.g?.id !== g.id || !(mode === 'solo' || bus?.isHost)) return;
+          S.g.arena = clone(state);
+          save(mode === 'solo' ? 'hm-solo' : 'hm-state', S);
+        },
+        milestone: (k,label,tag) => { if (S?.g?.id === g.id && (mode === 'solo' || bus?.isHost)) milestone(S.g,k,label,tag); },
         event: t => { bigToast(t); if (mode === 'duo' && bus) bus.send('rt', { gid: g.id, ev: String(t) }); },
         end: w => { if (S?.g?.id !== g.id || S.phase !== 'play') return; if (mode === 'solo') act('h', { a: 'rtEnd', w }); else if (bus && bus.isHost) act('h', { a: 'rtEnd', w }); },
       };
@@ -614,7 +684,7 @@
     const mine = !peek && !g.winner && !S.paused && (G.simul ? true : (mode === 'solo' || me === g.turn));
     let status;
     if (g.winner) status = g.winner === 'draw' ? 'It’s a draw!' : `${esc(nm(g.winner))} wins! 🏆`;
-    else if (G.simul) status = 'Pick in secret';
+    else if (G.simul) status = S.gameId === 'golf' || S.gameId === 'words' ? G.name : 'Pick in secret';
     else status = mode === 'solo' ? `${esc(nm(g.turn))}’s turn ${G.mark(g.turn)}` : (me === g.turn ? `Your turn ${G.mark(me)}` : `${esc(nm(g.turn))}’s turn…`);
     shell(`<div class="center"><p class="kicker">${G.emoji} ${esc(G.name)}</p><h2>${status}</h2>${G.rt ? `<div class="big">${g.winner === 'draw' ? '🤝' : '🏆'}</div>` : g.winner ? G.render(g, false).replace(/data-a="mv"/g, 'disabled').replace(/data-swipe="[a-z]+"/g, '') : G.render(g, mine)}
       ${peek ? `<button class="btn" data-local="peekdone">Seen it — pass the phone</button>` : g.winner ? `<button class="btn" data-a="go">${g.winner === 'draw' ? 'Tie card' : 'Forfeit time 😈'}</button>` : ''}</div>`);
@@ -624,7 +694,7 @@
     const head = S.notice ? `<p class="notice">${esc(S.notice)}</p>` : '';
     const skip = '<button class="btn link" data-a="skip">Skip forfeit</button>';
     if (F.request) {
-      const { kind, level } = F.request, label = SPECIAL[kind].label;
+      const { kind, level } = F.request, label = kind === 'bonus' ? F.bonus.label + ' challenge' : SPECIAL[kind].label;
       const mine = mode === 'solo' || me === F.for;
       return shell(`<div class="center"><p class="kicker">${SPECIAL[kind].icon} Optional challenge</p>
         <h2>${esc(label)} · ${LEVELS[level].name}</h2>
@@ -648,6 +718,7 @@
     const offers = F.special || ['act'];
     const media = offers.filter(kind => kind !== 'act');
     shell(`<div class="center">${head}<p class="kicker">You won 🏆${F.dbl ? ' · DOUBLE' : ''}</p><h2>Pick ${esc(nm(F.for))}’s forfeit</h2><p class="muted">They’ll only see the prompt you choose.</p>
+      ${F.bonus && !F.dbl ? `<button class="chip hot" data-a="bonus">Offer ${esc(F.bonus.label.toLowerCase())} challenge</button>` : ''}
       ${F.choices.map((x, i) => `<button class="opt" data-a="choose" data-i="${i}" data-as="${F.by}">${esc(x.t)}</button>`).join('')}
       ${F.dbl ? '' : `<div class="seg">${offers.map(kind => `<button class="chip hot" data-a="maxdare" data-val="${kind}" data-as="${F.by}">${SPECIAL[kind].icon} Request ${SPECIAL[kind].label.toLowerCase()}</button>`).join('')}</div>
         ${media.length ? `<details class="camera-max"><summary>Max-heat camera prompts</summary><div class="seg">${media.map(kind => `<button class="chip hot" data-a="maxdare" data-val="${kind}" data-i="1" data-as="${F.by}">${SPECIAL[kind].icon} Max-heat ${kind}</button>`).join('')}</div></details>` : ''}`}
@@ -696,6 +767,7 @@
     else if (!left && S.timer && chimed !== S.timer.end) { chimed = S.timer.end; el.classList.add('over'); chime(); if (S.phase === 'play' && GAMES[S.gameId] && GAMES[S.gameId].onTimeUp) doAct({ a: 'mv', k: 'timeup' }); }
   }
   function chime() {
+    if (!sound) return;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
       [660, 880].forEach((f, i) => { const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + i * 0.18; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.55); });
@@ -704,7 +776,7 @@
 
   // ================= NETWORK =================
   function netText() {
-    return { waiting: 'Waiting for your partner to open the link…', connected: 'Connected 💞', reconnecting: 'Reconnecting…', nohost: 'Looking for the game… keep the other phone open on Hot Moves.', denied: 'This game already has two players.' }[net] || 'Connecting…';
+    return { waiting: 'Waiting for your partner to open the link…', connected: 'Connected 💞', reconnecting: 'Reconnecting…', nohost: 'Looking for the game… keep the other phone open on Hot Moves.', denied: 'This invite has already been claimed. Ask your partner to start a new room if you changed browsers.' }[net] || 'Connecting…';
   }
   function onStatus(s) {
     net = s;
@@ -715,9 +787,8 @@
     document.body.classList.toggle('offline', mode === 'duo' && !!S && S.phase !== 'lobby' && s !== 'connected');
     if (s === 'connected' && bus && bus.isHost && S && S.phase === 'lobby') { S.phase = 'setup'; S.v++; commit(); }
   }
-  function onHello(d, live) {
-    const early = S.phase === 'lobby' || S.phase === 'setup';
-    void early; if (!S.guestTok || (d.tok !== S.guestTok && !live)) { S.guestTok = token(); save('hm-state', S); }
+  function onHello(d) {
+    if (!S.guestTok) { S.guestTok = token(); save('hm-state', S); }
     else if (d.tok !== S.guestTok) return false;
     setTimeout(() => { if (S.phase === 'lobby') { S.phase = 'setup'; S.v++; save('hm-state', S); } pushState(); render(); }, 50);
     return { tok: S.guestTok };
@@ -753,7 +824,9 @@
     if (t === 'welcome' && d && d.tok) localStorage.setItem('hm-tok-' + joinCode, d.tok);
     if (t === 'state' && d && d.s) { S = cleanState(d.s); skew = (+d.now || Date.now()) - Date.now(); clearTimeout(joinTimer); joinTimer = null; document.body.classList.remove('offline'); render(); }
   }
-  function startDuo(asHost, resume) {
+  async function startDuo(asHost, resume) {
+    try { if (typeof Peer === 'undefined') await window.HM_SIGNAL(); }
+    catch (_) { flash('Could not connect to the invite service. Try again or play on one phone.'); return; }
     mode = 'duo'; me = asHost ? 'h' : 'g';
     if (asHost) {
       if (!resume) { localStorage.removeItem('hm-state'); localStorage.removeItem('hm-code'); }
@@ -777,6 +850,8 @@
     ['val', 'id', 'l', 'p', 'k'].forEach(k => { if (b.dataset[k] != null) a[k] = b.dataset[k]; });
     if (b.dataset.flipback) a.flipback = true;
     if (b.dataset.as && mode === 'solo') a.as = b.dataset.as;
+    if (a.a === 'playlist' || a.a === 'bonus') a.as = soloWho();
+    if (a.a === 'practice') { a.a='start'; a.k='practice'; a.id='darts'; }
     if (a.a === 'start') a.val = matchFormat;
     if (a.a === 'mv' && S?.gameId && GAMES[S.gameId].readMove) GAMES[S.gameId].readMove(a, $app);
     const peekable = mode === 'solo' && a.a === 'mv' && S && (S.gameId === 'ship' || S.gameId === 'rps');
@@ -798,6 +873,16 @@
     if (['host', 'join', 'solo'].includes(L) && adult && !adult.checked) { const lab = adult.closest('label'); lab.classList.add('shake'); setTimeout(() => lab.classList.remove('shake'), 500); return; }
     try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
     switch (L) {
+      case 'category': category = b.dataset.v; render(); document.querySelector(`[data-local="category"][data-v="${category}"]`)?.focus(); return;
+      case 'theme': {
+        const on = document.body.classList.toggle('print-edition');
+        localStorage.setItem('hm-style',on ? 'print' : 'marquee'); return render();
+      }
+      case 'sound': sound = !sound; if (sound) { actx?.resume().catch(() => {}); chime(); } return render();
+      case 'quiet': draft.quiet = !draft.quiet; return render();
+      case 'clear_saves':
+        if (!confirm('Clear saved Hot Moves nights on this device?')) return;
+        Object.keys(localStorage).filter(k => k.startsWith('hm-')).forEach(k => localStorage.removeItem(k)); return render();
       case 'host': return startDuo(true, false);
       case 'resumeDuo': return startDuo(true, true);
       case 'join': return startDuo(false);
@@ -823,7 +908,7 @@
       case 'ready': {
         const el = document.getElementById('nm'); const name = (el.value || '').trim();
         if (!name) { el.focus(); flash('Add your name first'); return; }
-        doAct({ a: 'setup', name, sex: draft.sex, ceil: draft.ceil, nos: draft.nos, media: draft.media, as: me }); draft = { ceil: 2, nos: [] }; return;
+        doAct({ a: 'setup', name, sex: draft.sex, ceil: draft.ceil, nos: draft.nos, media: draft.media, quiet: draft.quiet, as: me }); draft = { ceil: 2, nos: [] }; return;
       }
     }
   }
@@ -837,5 +922,9 @@
   window.addEventListener('pageshow', () => document.body.classList.remove('covered'));
 
   window.__hm = { get S() { return S; }, get me() { return me; }, GAMES, doAct: x => doAct(x), render: () => render(), deal: (k, L) => dealForfeit(k, L), get rt() { return rt; } }; // test hooks
+  setInterval(() => {
+    const G = S?.phase === 'play' && GAMES[S.gameId];
+    if (G?.tick && S.g && !S.g.winner && !S.paused) G.tick(S.g);
+  }, 160);
   render();
 })();

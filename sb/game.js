@@ -17,6 +17,22 @@
   const NONIDEMPOTENT = ['go', 'done', 'pass', 'swap', 'cool', 'cuddle', 'again', 'more', 'choose', 'double', 'skip'];
 
   let S = null, me = 'h', mode = null, bus = null, skew = 0, net = 'offline';
+  const MEDIA = ['photo', 'video', 'message'];
+  const mediaOkay = tags => {
+    if (!tags.includes('photos')) return true;
+    const modes = tags.filter(tag => tag.startsWith('media:')).map(tag => tag.slice(6));
+    return modes.length > 0 && modes.every(kind => ['h','g'].every(k => S.players[k].media?.includes(kind)));
+  };
+  const TALK = [
+    'What small moment from this week would you keep?',
+    'Name somewhere you would like to spend an unplanned afternoon together.',
+    'What is one thing we do together that always makes you laugh?',
+    'What would make the next ordinary Tuesday feel special?',
+    'What have you been curious to learn or try lately?',
+    'What is a detail you remember from one of our first days together?',
+  ].map(t => ({ t }));
+  let sound = false;
+  document.body.classList.toggle('print-edition', new URLSearchParams(location.search).get('theme') === 'print');
   let lastHolder = null, draft = { ceil: TOP, nos: [] }, joinTimer = null;
   const params = new URLSearchParams(location.search);
   const joinCode = params.get('join');
@@ -24,7 +40,7 @@
   // ---------- state ----------
   const newPlayer = () => ({ name: '', ready: false, ceil: TOP, nos: [], sex: null });
   const setsFor = len => len === 2 ? 5 : 6;
-  const LENGTHS = [[2, 'Quickie'], [3, 'Full'], [5, 'Extended']];
+  const LENGTHS = [[2, 'Quickie'], [3, 'Full'], [4, 'Custom'], [5, 'Extended']];
   const lengthOptions = () => `<p class="lbl">Rounds per set after warm-up</p><div class="seg">${LENGTHS.map(([n, label]) =>
     `<button class="chip ${S.len === n ? 'sel' : ''}" data-a="len" data-len="${n}">${label} · ${n}</button>`).join('')}</div>`;
   function freshState(len) {
@@ -32,7 +48,7 @@
       v: 1, phase: 'lobby', len: len || 3, sets: setsFor(len), set: 0, lvl: 0, cap: TOP,
       plan: [], round: 0, turn: 'h', players: { h: newPlayer(), g: newPlayer() },
       card: null, score: 0, matches: [], matchedLvls: [], used: {}, paused: false, pausedLeft: 0,
-      timer: null, notice: '', finale: null, cuddled: false, heat: null, splash: '', guestTok: null,
+      noStakes: false, timer: null, notice: '', finale: null, cuddled: false, heat: null, splash: '', guestTok: null,
       rules: [], played: 0, lastWild: 0,
     };
   }
@@ -47,7 +63,7 @@
 
   function pick(key, list, n) {
     const banned = nos();
-    const ok = list.map((x, i) => [x, i]).filter(([x]) => !(x.tags || []).some(t => banned.has(t)));
+    const ok = list.map((x, i) => [x, i]).filter(([x]) => { const tags = x.tags || []; return !tags.some(t => banned.has(t)) && mediaOkay(tags); });
     let used = S.used[key] || [];
     let avail = ok.filter(([, i]) => !used.includes(i));
     if (avail.length < n) { used = []; avail = ok; }
@@ -80,7 +96,7 @@
     const L = lvlOver != null ? lvlOver : S.lvl, t = turnOver || S.turn;
     const card = { type, lvl: L, turn: t, id: token().slice(0, 8) };
     if (type === 'truth') {
-      const [x = FALLBACK.truth] = pick('truth' + L, DECK.truth[L], 1);
+      const [x = FALLBACK.truth] = pick(S.noStakes ? 'talk' : 'truth' + L, S.noStakes ? TALK : DECK.truth[L], 1);
       card.text = fill(x.t, t); card.sec = 0;
     } else if (type === 'dare') {
       const [x = FALLBACK.dare] = pickMixed('dare', L, t, 1);
@@ -128,8 +144,8 @@
 
   function startSet(splash) {
     const n = S.set === 0 ? 1 : S.len;
-    S.plan = shuffle(TYPES).slice(0, n);
-    if (S.set > 0 && !S.plan.some(x => x === 'dare' || x === 'dice' || x === 'send')) S.plan[n - 1] = 'dare';
+    S.plan = S.noStakes ? Array(n).fill('truth') : shuffle(TYPES).slice(0, n);
+    if (!S.noStakes && S.set > 0 && !S.plan.some(x => x === 'dare' || x === 'dice' || x === 'send')) S.plan[n - 1] = 'dare';
     if (S.lvl >= 1 && S.matches.length && rnd(2)) {
       const extra = S.plan.findIndex(type => type === 'truth' || type === 'wyr');
       if (extra >= 0) S.plan[extra] = 'yes';
@@ -141,7 +157,7 @@
     if (S.phase === 'round') tickRules();
     addRule(rule);
     // Wild Card: after every 4th played round, an event for both players.
-    if (S.played > 0 && S.played % WILD_EVERY === 0 && S.lastWild !== S.played) {
+    if (!S.noStakes && S.played > 0 && S.played % WILD_EVERY === 0 && S.lastWild !== S.played) {
       S.lastWild = S.played; dealCard('wild'); S.phase = 'round'; return;
     }
     if (S.round >= S.plan.length) return endSet();
@@ -173,10 +189,11 @@
         P.ceil = Math.max(0, Math.min(TOP, a.ceil | 0));
         P.sex = a.sex === 'm' || a.sex === 'f' ? a.sex : null;
         P.nos = (Array.isArray(a.nos) ? a.nos : []).filter(x => TAGS.some(t => t[0] === x));
-        if (a.media !== true && !P.nos.includes('photos')) P.nos.push('photos');
-        P.ready = true;
+        P.media = Array.isArray(a.media) ? a.media.filter(k => MEDIA.includes(k)) : [];
+        P.noStakes = a.quiet === true; P.ready = true;
         if (S.players.h.ready && S.players.g.ready) {
-          S.cap = Math.min(S.players.h.ceil, S.players.g.ceil);
+          S.noStakes = S.players.h.noStakes || S.players.g.noStakes;
+          S.cap = S.noStakes ? 0 : Math.min(S.players.h.ceil, S.players.g.ceil);
           S.turn = rnd(2) ? 'h' : 'g'; S.set = 0; S.lvl = 0; startSet('new');
         }
         break;
@@ -186,7 +203,7 @@
       case 'go':
         if (S.paused) return;
         if (S.phase === 'set') {
-          if (!S.matchedLvls.includes(S.lvl)) { S.matchedLvls.push(S.lvl); dealCard('match'); S.phase = 'match'; }
+          if (!S.noStakes && !S.matchedLvls.includes(S.lvl)) { S.matchedLvls.push(S.lvl); dealCard('match'); S.phase = 'match'; }
           else nextRound();
         } else if (S.phase === 'match' && c.revealed) nextRound();
         else if (S.phase === 'round' && c.type === 'wyr' && c.picks.h != null && c.picks.g != null) nextRound();
@@ -280,7 +297,7 @@
         else if (S.phase === 'round' && c) dealCard(c.type);
         S.notice = 'Cooling down a notch 🧊';
         break;
-      case 'cuddle': S.paused = false; S.cuddled = true; S.rules = []; S.finale = DECK.cuddle; finish(); break;
+      case 'cuddle': S.paused = false; S.cuddled = true; S.rules = []; S.finale = S.noStakes ? null : DECK.cuddle; finish(); break;
       case 'more':
         if (S.phase !== 'final') return;
         S.sets++; S.set = S.sets - 1; S.cuddled = false; S.finale = null; startSet('more'); break;
@@ -301,7 +318,7 @@
   function viewForGuest() {
     const s = clone(S);
     s.guestTok = null; s.cap = null;
-    s.players.h.ceil = null; s.players.h.nos = [];
+    s.players.h.ceil = null; s.players.h.nos = []; delete s.players.h.noStakes; delete s.players.g.noStakes; delete s.players.h.media; delete s.players.g.media;
     s.used = {};
     const c = s.card;
     if (c && c.type === 'match' && !c.revealed) c.votes.h = {};
@@ -361,7 +378,7 @@
       <button class="btn" data-a="resume">Resume</button>
       <button class="btn ghost" data-a="swap">Swap this card</button>
       ${S.lvl > 0 ? `<button class="btn ghost" data-a="cool">Cool down a level</button>` : ''}
-      <button class="btn ghost" data-a="cuddle">End with a cuddle</button></div></div>`;
+      <button class="btn ghost" data-a="cuddle">${S.noStakes ? 'Wind down' : 'End with a cuddle'}</button></div></div>`;
   }
 
   function render() {
@@ -384,8 +401,8 @@
     document.body.dataset.heat = 'mild';
     const resumeDuo = !joinCode && load('sb-state'), resumeSolo = !joinCode && load('sb-solo');
     $app.innerHTML = `<main class="center landing">
-      <div class="logo">🕯️</div><h1>Slow Burn</h1>
-      <p class="tag">A game for two that gets hotter every round.</p>
+      <div class="ember-cover" aria-hidden="true"><div></div><div></div><div></div></div><h1>Slow Burn</h1>
+      <p class="tag">Questions, dares and a pace you choose together.</p>
       ${joinCode ? `<p class="invite">You’ve been invited to play 💌</p>` : ''}
       ${joinCode
         ? `<button class="btn" data-local="join">Join the game</button>`
@@ -393,8 +410,9 @@
            <button class="btn ghost" data-local="solo">Play on one phone</button>
            ${resumeDuo && resumeDuo.phase !== 'lobby' ? `<button class="btn link" data-local="resumeDuo">Resume our two-phone game</button>` : ''}
            ${resumeSolo ? `<button class="btn link" data-local="resumeSolo">Resume our one-phone game</button>` : ''}`}
-      <p class="fine">Private by design: no accounts, nothing stored online. Your phones talk directly to each other.</p>
-      ${joinCode ? '' : `<a class="btn link" href="../">🎲 Back to all 26 games (Hot Moves)</a>`}
+      <p class="fine">This is a public game page. Saved nights stay in this browser.</p>
+      ${joinCode ? '' : `<a class="btn link" href="../">Browse the Hot Moves arcade</a>`}
+      ${!joinCode && (resumeDuo || resumeSolo) ? '<button class="btn link" data-local="clear_saves">Clear saved Slow Burn nights</button>' : ''}
     </main>`;
   }
 
@@ -427,8 +445,11 @@
       <div class="seg">${LEVELS.map((_, i) => i).map(i => `<button class="chip ${draft.ceil === i ? 'sel' : ''}" data-local="ceil" data-v="${i}">${LEVELS[i].emoji} ${LEVELS[i].name}</button>`).join('')}</div>
       <p class="lbl">Off the table tonight <span class="muted">(tap to exclude)</span></p>
       <div class="tags">${TAGS.map(([k, label]) => `<button class="chip ${draft.nos.includes(k) ? 'no' : ''}" data-local="no" data-v="${k}">${draft.nos.includes(k) ? '🚫 ' : ''}${esc(label)}</button>`).join('')}</div>
+      <p class="lbl">Play style</p>
+      <button class="chip ${draft.quiet ? 'sel' : ''}" data-local="quiet" aria-pressed="${!!draft.quiet}">Conversation only</button>
+      <p class="fine">If either player chooses this, the night uses questions without dares or media.</p>
       <p class="lbl">Optional media prompts</p>
-      <button class="chip ${draft.media ? 'sel' : ''}" data-local="media" aria-pressed="${!!draft.media}">Allow photo, video and message prompts</button>
+      <div class="seg">${MEDIA.map(k => `<button class="chip ${draft.media?.includes(k) ? 'sel' : ''}" data-local="media" data-v="${k}" aria-pressed="${!!draft.media?.includes(k)}">Allow ${k}</button>`).join('')}</div>
       <p class="fine">Both players must opt in. Use your own camera or messaging app only if you both agree in the moment.</p>
       ${mode === 'solo' && me === 'h' ? lengthOptions() : ''}
       <button class="btn" data-local="ready">I’m ready</button>
@@ -442,8 +463,8 @@
       new: ['Warm up. Eyes, hands, words.', 'Getting closer. A little teasing.', 'Clothes are optional from here.', 'No holding back.', 'Fully explicit. Only your hard nos still apply.'][L],
       up: 'You both wanted hotter. 😏', stay: 'Staying right here a little longer.', max: 'This is tonight’s top heat — make it count.', more: 'One more round at this heat.', cool: 'Cooling it down a notch. 🧊',
     }[S.splash];
-    shell(`<div class="center stagecard"><p class="kicker">${S.splash === 'max' ? 'Max heat reached' : 'Heat level'}</p>
-      <div class="big pulse">${LEVELS[L].emoji}</div><h1>${LEVELS[L].name}</h1><p class="muted">${esc(msg)}</p>
+    shell(`<div class="center stagecard"><p class="kicker">Set ${S.set+1} of ${S.sets}</p>
+      <div class="big pulse">${S.noStakes ? '✧' : LEVELS[L].emoji}</div><h1>${S.noStakes ? 'Conversation' : LEVELS[L].name}</h1><p class="muted">${S.noStakes ? 'Take turns answering. Skip any question.' : esc(msg)}</p>
       ${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
       <button class="btn" data-a="go">Let’s go</button></div>`, 'pop');
   }
@@ -529,6 +550,8 @@
       ${S.matches.length ? `<h3>Your Yes list</h3><ul class="hits">${S.matches.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${S.cuddled ? '' : `<button class="btn" data-a="more">Keep going at this heat</button>`}
       <button class="btn ghost" data-a="again">Play again</button>
+      <button class="btn link" data-local="sound" aria-pressed="${sound}">${sound ? 'Mute timer chime' : 'Turn on timer chime'}</button>
+      <a class="btn link" href="../">Back to Hot Moves</a>
       <p class="fine">Nothing from tonight is stored anywhere online.</p></div>`, 'pop');
   }
 
@@ -546,6 +569,7 @@
   }
   let actx = null, chimedFor = null;
   function chime() {
+    if (!sound) return;
     if (!S.timer || chimedFor === S.timer.end) return; chimedFor = S.timer.end;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
@@ -555,7 +579,7 @@
 
   // ---------- networking ----------
   function netText() {
-    return { waiting: 'Waiting for your partner to open the link…', connected: 'Connected 💞', reconnecting: 'Reconnecting…', nohost: 'Looking for the game… keep the other phone open on Slow Burn.', denied: 'This game already has two players.', offline: 'Connecting…' }[net] || 'Connecting…';
+    return { waiting: 'Waiting for your partner to open the link…', connected: 'Connected 💞', reconnecting: 'Reconnecting…', nohost: 'Looking for the game… keep the other phone open on Slow Burn.', denied: 'This invite has already been claimed. Ask your partner to start a new room if you changed browsers.', offline: 'Connecting…' }[net] || 'Connecting…';
   }
   function onStatus(s) {
     net = s;
@@ -568,9 +592,8 @@
     if (s === 'connected' && bus && bus.isHost && S && S.phase === 'lobby') { S.phase = 'setup'; S.v++; commit(); }
     else if (s === 'connected' && bus && !bus.isHost) { /* wait for state */ }
   }
-  function onHello(d, partnerLive) {
-    const early = S.phase === 'lobby' || S.phase === 'setup';
-    if (!S.guestTok || (d.tok !== S.guestTok && !partnerLive && early)) { S.guestTok = token(); save('sb-state', S); }
+  function onHello(d) {
+    if (!S.guestTok) { S.guestTok = token(); save('sb-state', S); }
     else if (d.tok !== S.guestTok) return false;
     setTimeout(() => { if (S.phase === 'lobby') { S.phase = 'setup'; S.v++; save('sb-state', S); } pushState(); render(); }, 50);
     return { tok: S.guestTok };
@@ -667,7 +690,15 @@
       case 'who': draft.name = b.dataset.n; draft.sex = b.dataset.s; return render();
       case 'sex': draft.sex = b.dataset.s; draft.name = (document.getElementById('nm') || {}).value; return render();
       case 'ceil': draft.ceil = +b.dataset.v; draft.name = (document.getElementById('nm') || {}).value; return render();
-      case 'media': draft.media = !draft.media; return render();
+      case 'quiet': draft.quiet = !draft.quiet; return render();
+      case 'sound': sound = !sound; if (sound) actx?.resume().catch(() => {}); return render();
+      case 'clear_saves':
+        if (!confirm('Clear saved Slow Burn nights on this device?')) return;
+        Object.keys(localStorage).filter(k => k.startsWith('sb-')).forEach(k => localStorage.removeItem(k)); return render();
+      case 'media': {
+        const k=b.dataset.v, old=draft.media || [];
+        draft.media=old.includes(k)?old.filter(x=>x!==k):old.concat(k); return render();
+      }
       case 'no': {
         const v = b.dataset.v; draft.name = (document.getElementById('nm') || {}).value;
         draft.nos = draft.nos.includes(v) ? draft.nos.filter(x => x !== v) : draft.nos.concat(v); return render();
@@ -675,7 +706,7 @@
       case 'ready': {
         const el = document.getElementById('nm'); const name = (el.value || '').trim();
         if (!name) { el.focus(); flash('Add your name first'); return; }
-        doAct({ a: 'setup', name, sex: draft.sex, ceil: draft.ceil, nos: draft.nos, media: draft.media, as: me });
+        doAct({ a: 'setup', name, sex: draft.sex, ceil: draft.ceil, nos: draft.nos, media: draft.media, quiet: draft.quiet, as: me });
         draft = { ceil: TOP, nos: [] };
         return;
       }

@@ -14,15 +14,20 @@
     el.innerHTML = `<div class="rthud" id="rhud"></div><div class="rtbox" id="rbox"></div><p class="muted small">${esc(X.solo ? o.soloHelp : o.help)}</p>`;
     const hud = el.querySelector('#rhud'), box = el.querySelector('#rbox');
     const c = document.createElement('canvas'); c.className = 'rtc'; c.style.touchAction = 'none'; box.appendChild(c);
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
-    const aspect = X.solo ? o.soloAspect : o.aspect;
-    let W = Math.min(el.clientWidth || 340, 480), Hh = W * aspect; const lim = Math.max(180, window.innerHeight - 230); if (Hh > lim) { Hh = lim; W = Hh / aspect; }
-    c.style.width = W + 'px'; c.style.height = Hh + 'px'; c.width = W * dpr; c.height = Hh * dpr;
-    const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const aspect = X.solo ? o.soloAspect : o.aspect, ctx = c.getContext('2d');
+    let W, Hh, vps;
+    function fit() {
+      W = Math.min(el.clientWidth || 340, 480); Hh = W * aspect;
+      const lim = Math.max(180, window.innerHeight - 230); if (Hh > lim) { Hh = lim; W = Hh / aspect; }
+      const dpr = Math.min(2,window.devicePixelRatio || 1);
+      c.style.width = W + 'px'; c.style.height = Hh + 'px'; c.width = Math.round(W * dpr); c.height = Math.round(Hh * dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      vps = X.solo ? { g: { x:0,y:0,w:W,h:Hh/2 }, h: { x:0,y:Hh/2,w:W,h:Hh/2 } } : { [X.me]: { x:0,y:0,w:W,h:Hh } };
+    }
+    fit(); window.addEventListener('resize', fit);
     const world = o.world(mulberry(X.g.seed));
     const P = { h: o.player(), g: o.player() };
     const mine = X.solo ? ['h', 'g'] : [X.me];
-    const vps = X.solo ? { g: { x: 0, y: 0, w: W, h: Hh / 2 }, h: { x: 0, y: Hh / 2, w: W, h: Hh / 2 } } : { [X.me]: { x: 0, y: 0, w: W, h: Hh } };
     let hudText = '';
     let frame = 0, cd = 180, over = false, startAt = 0, pz = 0, sentDone = false;
     const now = () => Date.now(), elapsed = () => (startAt ? (pz || now()) - startAt : 0);
@@ -99,7 +104,7 @@
     const loopf = now => { if (!alive) return; acc += Math.min(100, now - last); last = now; let n = 0; while (acc >= 16.67 && n < 5) { update(); acc -= 16.67; n++; } draw(); id = requestAnimationFrame(loopf); };
     id = requestAnimationFrame(loopf);
     const iv = setInterval(() => { tickPause(); checkEnd(); }, 1000); // deadline check even when rAF is throttled
-    return { onPeer, destroy() { alive = false; cancelAnimationFrame(id); clearInterval(iv); } };
+    return { onPeer, destroy() { alive = false; cancelAnimationFrame(id); clearInterval(iv); window.removeEventListener('resize',fit); } };
   }
   const num = (v, d) => (v !== null && v !== '' && Number.isFinite(+v) ? +v : d);
 

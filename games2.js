@@ -290,7 +290,7 @@
   // ======================= TWO KEYS (co-op, two phones) =======================
   const SYM = ['💋', '🔥', '🍒', '🌙', '⭐', '🍑', '💎', '🔔'];
   G2.keys = {
-    name: 'Two Keys (co-op)', emoji: '🗝️', desc: 'Two phones only. One sees the symbols, one has the legend. Crack 3 locks in 2 min — together.', duoOnly: true, simul: true,
+    name: 'Two Keys (co-op)', emoji: '🗝️', desc: 'One phone shows symbols, the other a legend. Challenge swaps roles after each lock.', duoOnly: true, simul: true, formats:true,
     init(g) {
       const { rnd } = H();
       const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]; for (let i = 9; i > 0; i--) { const j = rnd(i + 1); [digits[i], digits[j]] = [digits[j], digits[i]]; }
@@ -303,7 +303,7 @@
       const S = H().S;
       if (m.k === 'begin' && g.state === 'ready') { g.state = 'live'; g.end = Date.now() + 120000; S.timer = { end: g.end, sec: 120 }; return true; }
       if (g.state !== 'live') return false;
-      if (m.k === 'timeup' && Date.now() >= g.end - 500) { g.state = 'fail'; S.timer = null; g.winner = 'draw'; g.coop = 'fail'; g.event = 'Time’s up — you both owe each other one.'; return true; }
+      if (m.k === 'timeup' && Date.now() >= g.end - 500) { g.state = 'fail'; S.timer = null; g.winner = 'draw'; g.coop = 'fail'; g.event = 'Time is up. Try another lock run.'; return true; }
       if (from !== g.type) return false;
       if (m.k === 'digit' && g.entry.length < 4) { g.entry += String((m.i | 0) % 10); }
       else if (m.k === 'clear') g.entry = '';
@@ -312,6 +312,13 @@
         if (g.entry === want) {
           g.lock++; g.entry = ''; g.event = `🔓 Lock ${g.lock} open!`;
           if (g.lock >= 3) { g.state = 'win'; S.timer = null; g.winner = 'draw'; g.coop = 'win'; g.event = 'All 3 locks open — teamwork! 💞'; }
+          else if (g.format === 'challenge') {
+            [g.type,g.see] = [g.see,g.type];
+            const digits = [...g.legend.map(v => v[1]), 8, 9].slice(0,8);
+            for (let i=digits.length-1;i>0;i--) { const j=H().rnd(i+1); [digits[i],digits[j]]=[digits[j],digits[i]]; }
+            g.legend = SYM.map((symbol,i) => [symbol,digits[i]]);
+            g.event += ' Switch roles.';
+          }
         } else { g.entry = ''; g.wrong++; g.end -= 8000; if (S.timer) S.timer.end = g.end; g.event = 'Wrong code — minus 8 seconds!'; }
       } else return false;
       return true;
