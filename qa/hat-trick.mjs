@@ -36,6 +36,11 @@ async function playSolo(page, outcome = 'h', practice = false) {
   await page.evaluate(({ outcome, practice }) => {
     const s = __hm.S;
     __hm.doAct({ a: 'start', id: 'ttt', as: s.chooser, k: practice ? 'practice' : null });
+    if (s.phase === 'rules') {
+      const deal = s.ruleOk.id;
+      for (const as of ['h', 'g']) __hm.doAct({ a: 'ruleOk', val: 'keep', deal, as });
+    }
+    if (s.phase !== 'play') throw Error('Match did not start');
     const sequence = outcome === 'draw' ? [0, 1, 2, 4, 3, 5, 7, 6, 8] :
       s.g.turn === outcome ? [0, 3, 1, 4, 2] : [0, 3, 1, 4, 8, 5];
     for (const i of sequence) __hm.doAct({ a: 'mv', i, as: s.g.turn });
