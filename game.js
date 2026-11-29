@@ -442,9 +442,22 @@
       startChampion(h > g ? 'h' : 'g'); return;
     }
     const item = N.plan[N.idx];
-    if (!S.noStakes && item.act > (N.plan[N.idx - 1] ? N.plan[N.idx - 1].act : -1)) {
+    const prevAct = N.plan[N.idx - 1] ? N.plan[N.idx - 1].act : -1;
+    const isLast = N.idx === N.plan.length - 1;
+    if (!S.noStakes && item.act > prevAct) {
+      // act break consent vote — and when the act break IS the finale (quick nights), the vote
+      // offers the night's top heat directly so every length still covers the full ladder.
+      const to = isLast ? N.cap : Math.min(ACT_HEATS()[item.act] ?? 3, N.cap);
       N.stage = 'actbreak';
-      S.stakes = { h: null, g: null, id: token(), night: { to: Math.min(ACT_HEATS()[item.act] ?? 3, N.cap), back: 'next' } };
+      S.stakes = { h: null, g: null, id: token(), night: { to, back: 'next', finale: isLast && to > S.lvl ? 1 : 0 } };
+      S.phase = 'stakes'; S.notice = '';
+      return;
+    }
+    // before the last regular game, the night itself offers its top heat — no pause-menu
+    // spelunking: Mild → Hot → Wild through the acts, 🔞 XXX at the finale, all by mutual consent.
+    if (!S.noStakes && !item.sudden && isLast && S.lvl < N.cap) {
+      N.stage = 'actbreak';
+      S.stakes = { h: null, g: null, id: token(), night: { to: N.cap, back: 'next', finale: 1 } };
       S.phase = 'stakes'; S.notice = '';
       return;
     }
@@ -1165,7 +1178,7 @@
           <button class="chip hot" data-a="nightStart" data-val="long">Long · 9 games</button>
           <button class="chip hot" data-a="nightStart" data-val="marathon">Marathon · 20 games</button>
         </div>
-        ${S.noStakes ? '' : `<p class="fine">The full ladder is in play — the story runs Mild → Hot → Wild, and from pause you can vote it on up to 🔞 XXX. Every rise needs you both; either of you can abandon the night from pause — no crown, no hard feelings.</p>`}
+        ${S.noStakes ? '' : `<p class="fine">The full ladder is in play — the story climbs Mild → Hot → Wild through the acts, and the last game is automatically offered at 🔞 XXX. Every rise needs you both; either of you can abandon the night from pause — no crown, no hard feelings.</p>`}
       </section>` : ''}
       ${mine ? `<section class="night-path"><div><h3>Start a night</h3><p>${S.noStakes ? 'Game-only session' : 'Pick a short game lineup or browse freely.'}</p></div>
         ${S.playlist
@@ -1198,7 +1211,7 @@
     if (N.stage === 'map') {
       const games = Object.fromEntries(N.plan.map(p => [p.id, { name: GAMES[p.id].name, emoji: GAMES[p.id].emoji }]));
       return shell(`<div class="center night-intro">${HM_NIGHT.map(N.plan, games, N.shuffles)}
-        <p class="fine">${HM_NIGHT.rules}${N.cap >= CROWN ? ' · 🔞 XXX can be voted in mid-night.' : ''}</p></div>`, 'pop');
+        <p class="fine">${HM_NIGHT.rules}${N.cap >= CROWN ? ' · the last game is offered at 🔞 XXX automatically.' : ''}</p></div>`, 'pop');
     }
     const item = N.plan[N.idx];
     if (!item) return shell('…');
@@ -1375,6 +1388,11 @@
     if (mine) return shell(`<div class="center"><div class="spin"></div><h2>Vote locked 🔒</h2><p class="muted">Stakes only rise if you both say so.</p>${later}</div>`);
     if (night) {
       const to = LEVELS[Math.min(LEVELS.length - 1, night.to)];
+      if (night.finale) {
+        return shell(`<div class="center">${HM_NIGHT.finale(to.name, to.emoji, LEVELS[S.lvl].name, LEVELS[S.lvl].emoji)}
+          <button class="btn" data-a="stake" data-val="up" data-deal="${deal}" data-as="${me}">Play the finale at ${esc(to.name)} ${to.emoji}</button>
+          <button class="btn ghost" data-a="stake" data-val="stay" data-deal="${deal}" data-as="${me}">Keep it at ${esc(LEVELS[S.lvl].name)}</button>${later}</div>`);
+      }
       const act = night.back === 'next' ? (night.to >= ACT_HEATS()[2] ? 2 : 1) : null;
       return shell(`<div class="center">${HM_NIGHT.vote(act, to.name, to.emoji)}
         <button class="btn" data-a="stake" data-val="up" data-deal="${deal}" data-as="${me}">Play at ${esc(to.name)} ${to.emoji}</button>

@@ -85,7 +85,7 @@ try {
   assert.ok(await a.locator('[data-a=nightStart][data-val=marathon]').isVisible());
   assert.ok(await a.locator('.night-launch:has-text("XXX")').count() >= 1, 'the night entry states the full ladder up to XXX');
   await startNight(a, 'standard');
-  assert.ok(await a.locator('text=up to 🔞 XXX by mutual vote').count() >= 1, 'the night map states the full ladder');
+  assert.ok(await a.locator('text=last game is offered at 🔞 XXX').count() >= 1, 'the night map states the automatic finale offer');
   assert.equal(await read(a, () => __hm.S.night.plan.length), 6);
   assert.equal(await a.locator('.night-act').count(), 3);
   assert.equal(await a.locator('.night-game').count(), 6);
@@ -98,14 +98,6 @@ try {
   let actsVoted = 0;
   for (let i = 0; i < 6; i++) {
     if (i > 0) await goNextGame(a);
-    if (i === 5) {
-      // the finale can be voted on to XXX from pause — the night covers the full ladder
-      await click(a, '.pausebtn');
-      await click(a, '[data-a=nightHeat]');
-      await voteHeat(a, 'up');
-      assert.equal(await read(a, () => __hm.S.lvl), CROWN_LVL, 'the night can be voted up to XXX');
-      assert.equal(await read(a, () => __hm.S.phase), 'play');
-    }
     await winTtt(a, 'h');
     await noExits(a);
     if (i === 2) {
@@ -118,10 +110,18 @@ try {
     if (i === 1 || i === 3) {
       assert.equal(phase, 'stakes', `act break vote expected after game ${i + 1}`);
       await voteHeat(a, 'up'); actsVoted++;
+    } else if (i === 4) {
+      // the finale offer fires by itself before the last game — no pause-menu hunting
+      assert.equal(phase, 'stakes', 'the night automatically offers the finale vote before the last game');
+      const to = await read(a, () => __hm.S.stakes.night);
+      assert.equal(to.to, CROWN_LVL, 'the finale vote targets XXX');
+      assert.equal(to.finale, 1, 'the finale vote is flagged in the flow');
+      await voteHeat(a, 'up'); actsVoted++;
+      assert.equal(await read(a, () => __hm.S.lvl), CROWN_LVL, 'the night reached XXX through its own flow');
     } else if (i < 5) assert.equal(phase, 'interlude');
   }
-  assert.equal(actsVoted, 2);
-  assert.equal(await read(a, () => __hm.S.lvl), CROWN_LVL, 'act votes plus the finale vote carry the night to XXX');
+  assert.equal(actsVoted, 3);
+  assert.equal(await read(a, () => __hm.S.lvl), CROWN_LVL, 'act votes plus the finale offer carry the night to XXX');
   // champion’s prize
   assert.equal(await read(a, () => __hm.S.forfeit.champion), 1);
   await hand(a);
@@ -159,7 +159,8 @@ try {
     }
     await winTtt(b, i % 2 ? 'g' : 'h');
     await settleForfeit(b);
-    if (i === 1 || i === 3) await voteHeat(b, 'stay');
+    // declines everywhere — including the automatic finale offer before the last game
+    if (i === 1 || i === 3 || i === 4) await voteHeat(b, 'stay');
   }
   const sudden = await read(b, () => ({ phase: __hm.S.phase, len: __hm.S.night.plan.length, item: __hm.S.night.plan[6] }));
   assert.equal(sudden.phase, 'interlude');
@@ -216,6 +217,35 @@ try {
   await click(c, '[data-a=backplay]');
   await c.waitForFunction(() => __hm.S.phase === 'menu');
   console.log('PASS free play keeps its skip; Wordle shows clue, legend and a first-letter hint');
+
+  // ---------- D · quick night: the act break IS the finale, so one vote offers XXX ----------
+  const d = await setup(web);
+  await startNight(d, 'quick');
+  await rigPlan(d, NIGHT_PLAN([0, 0, 1, 2]));
+  await goNextGame(d);
+  for (let i = 0; i < 4; i++) {
+    if (i > 0) await goNextGame(d);
+    await winTtt(d, 'h');
+    await settleForfeit(d);
+    const phase = await read(d, () => __hm.S.phase);
+    if (i === 1) {
+      assert.equal(phase, 'stakes');
+      await voteHeat(d, 'up');
+    } else if (i === 2) {
+      // the last game also opens act III: the single combined vote must offer the top heat
+      assert.equal(phase, 'stakes', 'combined act-break/finale vote before the quick night’s last game');
+      const to = await read(d, () => __hm.S.stakes.night);
+      assert.equal(to.to, CROWN_LVL, 'the combined vote targets XXX');
+      assert.equal(to.finale, 1, 'the combined vote carries the finale flag');
+      await voteHeat(d, 'up');
+      assert.equal(await read(d, () => __hm.S.lvl), CROWN_LVL, 'even a quick night covers the ladder to XXX');
+    } else if (i < 3) assert.equal(phase, 'interlude');
+  }
+  await hand(d);
+  await settleForfeit(d); // champion’s prize at XXX
+  await d.waitForFunction(() => __hm.S.phase === 'final');
+  assert.ok(await d.locator('text=4 – 0').first().isVisible());
+  console.log('PASS quick night: the combined act-break/finale vote takes a 4-game night to XXX');
 
   assert.deepEqual(errors, []);
   console.log('ALL night-mode checks passed');
