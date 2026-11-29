@@ -30,7 +30,7 @@
   }
   const nos = () => new Set([...(S.players.h.nos || []), ...(S.players.g.nos || [])]);
   const nm = k => (S && S.players[k].name) || (k === 'h' ? 'Player 1' : 'Player 2');
-  const fill = (t, active) => t.replace(/\{P\}/g, nm(other(active))).replace(/\{M\}/g, nm(active));
+  const fill = (t, active) => t.replace(/\{P\}/g, () => nm(other(active))).replace(/\{M\}/g, () => nm(active));
   const secs = (s, L) => (L === 3 ? Math.max(s || 0, 120) : s);
 
   function pick(key, list, n) {
