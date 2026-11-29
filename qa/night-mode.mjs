@@ -194,6 +194,10 @@ try {
   await c.waitForSelector('.wd-clue');
   const clue = await c.locator('.wd-clue').textContent();
   assert.ok(/Clue:/.test(clue), `a clue line must explain the word to hunt, saw: ${clue}`);
+  const dbg = await read(c, () => window.__wordleDebug);
+  assert.ok(dbg.clue && dbg.clue.length > 8, 'every word carries its own hand-written clue');
+  assert.ok(clue.includes(dbg.clue), 'the clue on screen is the authored clue for tonight’s word');
+  assert.ok(dbg.tier, `the word is heat-tiered, saw ${JSON.stringify(dbg)}`);
   assert.ok(await c.locator('text=right letter, right spot').count() >= 1, 'the colour legend must be shown');
   const word = await read(c, () => window.__wordleDebug.word);
   const wrong = 'qwxfjvhz'.split('').filter(ch => !word.includes(ch)).slice(0, 5);

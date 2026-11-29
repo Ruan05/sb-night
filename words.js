@@ -151,7 +151,68 @@ younger zealous`
   const BONUS = ('romance kissing teasing candles forever darling holding hugging flowers partner tempted snuggle squeeze sensual longing embrace smitten sweetie whisper twinkle giggled cuddled tickled sparkle delight morning kitchen sunshine rainbow').split(' ');
   // Spicy Wordle word tiers (both exactly 5 letters).
   const WORD5 = ('about alert alien alive alone along angel angry ankle apple apron arrow atlas bacon badge bagel baker basil basin batch beach beard beast being belly below bench berry birch birth black blade blame blank blast blaze blend bliss bloom board boast bonus boost brave bread break bribe brick bride brief brisk broad broke brook broom brown brush build cabin cable camel canal canoe cargo carol cause cedar chain chair chalk champ chant chaos cheap cheat check cheek cheer chess chest chick chief child chili chime choir chord chunk cider civil claim clamp class clean clear clerk cliff climb cloak clock clone close cloth cloud coach coast cobra cocoa color comic condo coral could count cover crank crash crazy cream creek crime crisp cross crowd crown crush crust daily dairy daisy dance delta demon denim depth diary digit diner dirty disco ditch dizzy donut doubt dough dozen draft drain drama dream dress drift drink drive drone dwarf dying eager eagle early earth elbow elder elite ember empty enemy enjoy enter entry equal error essay event every exact faint fairy faith fancy fatal favor feast fever fiber field fiery fifth fifty fight final finch first flame fleet flesh flock flood floor flour flush flute forge forty forum frame freak fresh front frost fruit fudge funny gauge genre ghost giant glass gleam glide globe gloom glory glove grace grand grant grape grass gravy great green grief grill group guard guess guest guide habit happy harsh hasty hatch hazel heart heavy hedge hello heron hinge hippo hobby hoist horse hotel hound house human humid humor hurry husky icing ideal idiom igloo image index inner input irony issue ivory jelly jerky jetty jewel joint judge juice jumbo kayak khaki kitty knife knock known koala label labor lance large larva lasso latch latte laugh layer learn leash leave ledge legal lemon level light lilac limit linen liter llama lobby local lodge logic loser lucky lunar lunch lyric magic maize major mango mania maple march marsh match maybe mayor medal media melon mercy merry metal meter metro midst might milky mimic minor minus model modem moist money month moose motel motif motor motto mound mount mouth movie muddy mummy mural music naval nerve never niche niece nifty night ninja ninth noble noisy novel nudge oasis ocean offer olive omega onion opera orbit order other otter ounce outer owner ozone paint panda panel panic paper parka party pasta patch patio pause peace peach pearl pedal penny perch peril petty phase phone photo piano picky piece pitch pivot pixel pixie pizza place plaid plain plane plank plant plate plaza plead plush poker polar porch pouch pound power prank press price pride prime print prior probe prone proof proud prove proxy prune queen query quick quiet quill quilt quirk quite quota quote radar radio rainy raise rally ranch range rapid ratio raven razor reach react ready realm rebel reign relax relay reply retro rhyme ridge right rinse roast robin robot rocky rodeo rogue roman rough round route royal rugby ruler rumor rural rusty saint salad salsa salty sandy sauce sauna scale scarf scary scene scent scone scoop scope score scout scrap screw scrub sedan seize sense setup seven sewer shack shade shaft shake shaky shale shall shape share shark sharp shave sheep sheet shelf shell shine shiny shirt shock shore short shout showy siege sight silky silly since siren sixty skate skill skirt slate sleek sleep slice slick slide slime slope small smart smash smell smile smirk smoke snack snail snake snowy soapy sober solar solid solve sorry sound south space spare spark speak spear speed spell spend sport spout spray squad stack staff stage stake stale stalk stall stamp stand stare stark start state steam steel steep steer stern stick still sting stock stone stood stool store stork storm story stove strap straw strip strut study stump stunt style sugar suite sunny super surge swamp sweat sweet swell swift swing swirl swoop sword syrup table taboo taunt tawny teach tempo tenet tenor tense tenth tepid theft theme there these thick thief thing think third thorn those three throw thump tidal tiger tight timer timid tipsy toast today token topic torch total totem tough towel tower toxic track trade trail train trait trash treat trend tribe trick troll troop trout truck truly trunk trust truth tulip tunic turbo tutor twice twine twirl twist ultra uncle unity until upset urban usual vague valid valor value vapor vault venue verse vigor villa vinyl viral virus visit vista vital vivid vocal vodka vogue voice waltz waste watch water weary weave weigh weird whale wheat wheel where which while whine whirl whisk white whole width wimpy windy witty woman world worse worst worth would wrath wreck write wrong yacht yearn yeast yield young yours yummy zebra zesty').split(' ');
-  const SPICY5 = 'tease flirt blush charm adore crave spicy honey saucy touch kissy lusty fling winks kinky naked strip thigh grind'.split(' ');
+  // Spicy Wordle pools: every word carries its own hand-written clue, tiered by heat.
+  // Mild/Flirty are playful and clothed; Hot is bold; Wild/XXX is shameless.
+  // The clue line is shown from the first guess — the game always explains what to hunt.
+  const SPICY_MILD = [
+    ['tease', 'Almost a kiss, on purpose'],
+    ['flirt', 'The game you two are already playing'],
+    ['blush', 'What cheeks do when caught staring'],
+    ['charm', 'How they won you over'],
+    ['winks', 'A one-eyed signal across the room'],
+    ['honey', 'The pet name that stuck'],
+    ['smile', 'The giveaway on a first date'],
+    ['kissy', 'Lip service, playfully'],
+    ['adore', 'Worship, minus the altar'],
+    ['heart', 'The suit this app keeps playing with'],
+    ['dance', 'Chest to chest, clothes on'],
+    ['giddy', 'Butterflies, grown-up edition'],
+    ['peach', 'A fruit, and a compliment'],
+    ['angel', 'The pet name for the well-behaved'],
+    ['crush', 'What you had before the ring'],
+    ['sweet', 'How the night tastes at Mild'],
+    ['tummy', 'Where the butterflies live'],
+  ];
+  const SPICY_HOT = [
+    ['crave', 'Wanting it before you have it'],
+    ['lusty', 'How the second act feels'],
+    ['saucy', 'Cheeky, with a raised eyebrow'],
+    ['steam', 'What the bathroom mirror does'],
+    ['naked', 'The dress code after this round'],
+    ['strip', 'What losers do here, one layer at a time'],
+    ['thigh', 'The softest real estate'],
+    ['grind', 'The slow dance that isn’t dancing'],
+    ['kinky', 'Off the ordinary menu'],
+    ['moans', 'The soundtrack of a good idea'],
+    ['gasps', 'Small, sharp, honest'],
+    ['heels', 'Taller, louder, sharper'],
+    ['satin', 'The sheet upgrade'],
+    ['rough', 'How the third act plays'],
+    ['fever', 'Hot, with no cold in sight'],
+    ['risky', 'The fun kind of wrong'],
+    ['booty', 'What playful smacks land on'],
+    ['sheer', 'See-through intentions'],
+    ['laces', 'One tug undoes it all'],
+    ['spank', 'What brats earn at this heat'],
+  ];
+  const SPICY_WILD = [
+    ['thong', 'Almost underwear'],
+    ['horny', 'The opposite of subtle'],
+    ['grope', 'Hands with intentions'],
+    ['bared', 'Nothing left to guess'],
+    ['groan', 'A moan, an octave lower'],
+    ['urges', 'What tonight keeps feeding'],
+    ['bonds', 'Ribbons, ropes or promises'],
+    ['purrs', 'Contented and dangerous'],
+    ['edged', 'Held at the brink, on purpose'],
+    ['needy', 'Clingy, in the best way'],
+    ['vixen', 'A fox with worse intentions'],
+    ['roped', 'Wrapped like a present'],
+    ['moist', 'The weather report in here'],
+    ['adult', 'The section you two live in'],
+    ['ready', 'The only word that matters at the door'],
+  ];
+  const spicyTier = lvl => lvl >= 3 ? SPICY_WILD : lvl >= 2 ? SPICY_HOT : SPICY_MILD;
 
   const DICT = new Set(BLOB);
   for (const w of NAUGHTY) DICT.add(w);
@@ -466,7 +527,7 @@ younger zealous`
   // Spicy word tier unlocks at Hot+ (X.lvl >= 2); below that the pool is neutral only.
   const wordle = {
     name: 'Spicy Wordle', emoji: '🟩', rt: true,
-    desc: 'Guess the same secret five-letter word. The clue tells you which kind — fewer guesses wins, and the loser acts it out.',
+    desc: 'Read the clue and race to guess the same secret five-letter word. Fewer guesses wins — the loser acts it out.',
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { esc, nm, other, moment } = H();
@@ -475,10 +536,10 @@ younger zealous`
       const host = X.isHost || X.solo;
       const capMs = (X.g.format === 'quick' ? 120 : X.g.format === 'challenge' ? 240 : 180) * 1000;
       const rand = mulberry(X.g.seed);
-      const pool = WORD5.slice();
-      if (X.lvl >= 2) for (const w of SPICY5) if (!pool.includes(w)) pool.push(w);
-      const WORD = pool[(rand() * pool.length) | 0];
-      const spicy = SPICY5.includes(WORD);
+      // One hand-clued spicy word per round, tiered by tonight’s heat — never a neutral
+      // dictionary word, so the "loser acts it out" payoff always makes sense.
+      const tier = spicyTier(X.lvl);
+      const [WORD, CLUE] = tier[(rand() * tier.length) | 0];
       const ROWS = 6, COLS = 5;
       const mkP = () => ({ grid: Array(ROWS * COLS).fill(''), cols: {}, row: 0, col: 0, guesses: 0, done: false, solved: false, ms: 0, flipping: false });
       const P = { h: mkP(), g: mkP() };
@@ -487,9 +548,7 @@ younger zealous`
 
       el.innerHTML = `<div class="rthud"></div>
 <div class="wd">
-  <div class="wd-clue" id="wdclue">${spicy
-    ? '🌶️ Clue: a spicy, flirty word — think tease, blush, fling…'
-    : '🕯️ Clue: a neutral everyday word — think beach, lemon, piano…'}</div>
+  <div class="wd-clue" id="wdclue">💡 Clue: ${esc(CLUE)}</div>
   <div class="wd-grid" id="wdg">${Array.from({ length: ROWS * COLS }, (_, i) => `<div class="wd-t" data-i="${i}"></div>`).join('')}</div>
   <div class="wd-note" id="wdmsg"></div>
   <div class="wd-kb" id="wdkb">
@@ -672,7 +731,7 @@ younger zealous`
       paint(); paintHud();
 
       // read-only test hook
-      window.__wordleDebug = { word: WORD, lvl: X.lvl, spicy };
+      window.__wordleDebug = { word: WORD, clue: CLUE, lvl: X.lvl, tier: X.lvl >= 3 ? 'wild' : X.lvl >= 2 ? 'hot' : 'mild' };
 
       function onPeer(d) {
         if (!d || X.solo) return;
