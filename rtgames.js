@@ -437,13 +437,13 @@
   // each phone simulates only its own flock and the partner is a ghost from ~10 Hz state packets. One phone: left/right halves.
   const FL_MAXN = 12;
   const flight = {
-    name: 'Night Flight', emoji: '🦇', desc: 'Flap through the neon forest, grow your flock and dodge hazards. Challenge narrows the route.', rt: true,
+    name: 'Night Flight', emoji: '🦇', desc: 'Hold to fly through the neon forest, grow your flock, dodge saws and ride anti-grav zones. Challenge narrows the route.', rt: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { esc, nm, trig, moment, other } = H();
       const challenge = X.g.format === 'challenge';
       const FL_TIME = X.g.format === 'quick' ? 35 : challenge ? 90 : 75;
-      el.innerHTML = `<div class="rthud" id="fhud"></div><div class="rtbox" id="fbox"></div><p class="muted small">${X.solo ? `Tap the left half for ${esc(nm('h'))}, the right half for ${esc(nm('g'))}.` : 'Tap to flap.'} 🥚 +2 clones · ⇧ big · ⇩ tiny · 🔥 dares your partner. Score = distance + 50/clone + 10/pod.</p>`;
+      el.innerHTML = `<div class="rthud" id="fhud"></div><div class="rtbox" id="fbox"></div><p class="muted small">${X.solo ? `Hold the left half for ${esc(nm('h'))}, the right half for ${esc(nm('g'))}.` : 'Hold anywhere to fly.'} 🥚 +2 clones · ⇧ big · ⇩ tiny · 🛡 shield · 👻 ghost · ⇅ anti-grav · 🔥 dares your partner. Score = distance + 50/clone + 10/pod.</p>`;
       const hud = el.querySelector('#fhud');
       const { c, ctx, fit } = makeCanvas(el.querySelector('#fbox'), 1.25, window.innerHeight - 230);
       c.style.touchAction = 'none';
@@ -470,9 +470,10 @@
           const gapX = (challenge ? 0.52 : 0.6) - prog * 0.12 + rand() * 0.14;
           const px = x + gapX / 2, pt = ceilY(px), pb = gndY(px), py = pt + 0.14 + rand() * (pb - pt - 0.28), pr = rand();
           let pk = null;
-          if (pr < 0.3) pk = 'pod'; else if (pr < 0.4) pk = 'grow'; else if (pr < 0.52) { pk = 'shrink'; narrow = true; } else if (pr < 0.6 && x - lastHeat > 6) { pk = 'heat'; lastHeat = x; }
+          if (pr < 0.26) pk = 'pod'; else if (pr < 0.36) pk = 'grow'; else if (pr < 0.48) { pk = 'shrink'; narrow = true; } else if (pr < 0.56 && x - lastHeat > 6) { pk = 'heat'; lastHeat = x; } else if (pr < 0.65) pk = 'shield'; else if (pr < 0.72) pk = 'ghost';
           if (pk) PK.push({ k: pk, x: px, y: py, took: {} });
-          const zr = rand(); if (zr < 0.22 && x > 3) ZN.push({ x: x + 0.12, w: 0.3, f: zr < 0.13 ? 1.7 : 0.65 });
+          const zr = rand();
+          if (x > 3) { if (zr < 0.10) ZN.push({ x: x + 0.12, w: 0.3, f: 1.7 }); else if (zr < 0.18) ZN.push({ x: x + 0.12, w: 0.3, f: 0.65 }); else if (zr < 0.25 && x > 6) ZN.push({ x: x + 0.12, w: 0.36, f: 1, ag: 1 }); }
           x += gapX;
         }
       }
@@ -482,7 +483,7 @@
       const csAt = f => Math.min(CSMAX, CS0 + CSR * f);
       const SCALE = [1, 1.55, 0.55], CR = 0.019, COL = { h: '#ff2d55', g: '#ffd23f' };
       const FORM = Array.from({ length: FL_MAXN }, (_, i) => (i ? [Math.cos(i * 2.4) * 0.027 * Math.sqrt(i) - 0.006 * i, Math.sin(i * 2.4) * 0.027 * Math.sqrt(i)] : [0, 0]));
-      const mk = () => ({ x: 0.22, y: 0.5, vy: 0, vx: CS0, boost: 0, n: 3, sz: 0, szT: 0, inv: 0, flap: 0, pods: 0, pen: 0, crashes: 0, sc: 0, tx: 0.22, ty: 0.5, seen: false });
+      const mk = () => ({ x: 0.22, y: 0.5, vy: 0, vx: CS0, boost: 0, n: 3, sz: 0, szT: 0, inv: 0, flap: 0, pods: 0, pen: 0, crashes: 0, sc: 0, tx: 0.22, ty: 0.5, seen: false, sh: 0, gh: 0, ag: 0 });
       const P = { h: mk(), g: mk() };
       const mine = X.solo ? ['h', 'g'] : [X.me];
       const isMine = k => mine.includes(k);
@@ -497,18 +498,24 @@
       const FX = [];
       function burst(x, y, col) { for (let i = 0; i < 18; i++) { const a = Math.random() * 6.283, v = 0.002 + Math.random() * 0.006; FX.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.002, l: 40 + Math.random() * 20, col: i % 3 ? col : '#fff' }); } }
       const floatTxt = (x, y, txt, col) => FX.push({ x, y, vx: 0, vy: -0.002, l: 60, col, txt });
-      // ---- input ----
+      // ---- input: hold to fly (Badland-style sustained thrust, not discrete flaps) ----
+      const held = { h: 0, g: 0 }, ptrK = new Map();
       function flap(k) {
         if (over || cd > 0 || X.paused() || sentDone) return;
-        const p = P[k]; p.vy = p.sz === 1 ? -0.0105 : -0.0115; p.boost = Math.min(0.003, p.boost + 0.0006); p.flap = 10;
+        held[k] = Math.min(2, (held[k] || 0) + 1);
+        const p = P[k]; p.flap = 10;
       }
+      const unflap = k => { if (k === 'h' || k === 'g') held[k] = Math.max(0, (held[k] || 0) - 1); };
       c.addEventListener('pointerdown', e => {
         e.preventDefault();
-        if (X.solo) { const r = c.getBoundingClientRect(); flap(e.clientX - r.left < r.width / 2 ? 'h' : 'g'); } else flap(X.me);
+        const k = X.solo ? (() => { const r = c.getBoundingClientRect(); return e.clientX - r.left < r.width / 2 ? 'h' : 'g'; })() : X.me;
+        ptrK.set(e.pointerId, k); flap(k);
       });
+      c.addEventListener('pointerup', e => { unflap(ptrK.get(e.pointerId)); ptrK.delete(e.pointerId); });
+      c.addEventListener('pointercancel', e => { unflap(ptrK.get(e.pointerId)); ptrK.delete(e.pointerId); });
       // ---- simulation (own flock only) ----
       function sendState() {
-        const p = P[X.me], m = { t: 'fs', k: X.me, s: [Math.round(p.y * 1000), Math.round(p.x * 1000), p.n, p.sz, score(p), p.crashes, p.pods, p.pen] };
+        const p = P[X.me], m = { t: 'fs', k: X.me, s: [Math.round(p.y * 1000), Math.round(p.x * 1000), p.n, p.sz, score(p), p.crashes, p.pods, p.pen, p.sh > 0 ? 1 : 0, p.gh > 0 ? 1 : 0] };
         if (X.isHost) m.e = elapsed();
         X.send(m);
       }
@@ -536,10 +543,15 @@
         const p = P[k], s = SCALE[p.sz], cam = camAt(f), vw = c._w / c._h;
         if (p.szT > 0 && --p.szT === 0) p.sz = 0;
         if (p.inv > 0) p.inv--;
-        if (p.flap > 0) p.flap--;
-        p.vy = Math.min(0.017, p.vy + 0.00055 * (p.sz === 1 ? 1.35 : p.sz === 2 ? 0.8 : 1)); p.y += p.vy;
-        let zf = 1; for (const z of ZN) if (p.x > z.x && p.x < z.x + z.w) zf = z.f;
-        p.boost *= 0.97;
+        if (p.sh > 0) p.sh--;
+        if (p.gh > 0) p.gh--;
+        if ((held[k] || 0) > 0) p.flap = 8; else if (p.flap > 0) p.flap--;
+        let zf = 1, agv = 0; for (const z of ZN) if (p.x > z.x && p.x < z.x + z.w) { zf = z.f; if (z.ag) agv = 1; }
+        p.ag = agv;
+        const grav = agv ? -1 : 1;
+        p.vy = Math.min(0.017, p.vy + 0.00055 * grav * (p.sz === 1 ? 1.3 : p.sz === 2 ? 0.8 : 1));
+        if ((held[k] || 0) > 0) p.vy -= 0.00115 * grav * (p.sz === 1 ? 0.8 : p.sz === 2 ? 1.2 : 1);
+        p.vy = clamp(p.vy, -0.014, 0.017); p.y += p.vy;
         p.vx += (csAt(f) * zf + p.boost * (p.sz === 1 ? 0.7 : 1) - p.vx) * 0.07; p.x += p.vx;
         if (p.x > cam + vw * 0.6) { p.x = cam + vw * 0.6; p.vx = Math.min(p.vx, csAt(f)); }
         // terrain is solid but harmless
@@ -560,9 +572,9 @@
             }
             continue;
           }
-          if (p.inv > 0) continue;
-          for (let i = 0; i < p.n; i++) { const [cx, cy] = clonePos(p, i, f); if (hits(o, cx, cy, CR * s, f)) { killClone(k, i, f); break; } }
-          if (p.inv > 0) break;
+          if (p.inv > 0 || p.gh > 0) continue;
+          for (let i = 0; i < p.n; i++) { const [cx, cy] = clonePos(p, i, f); if (hits(o, cx, cy, CR * s, f)) { if (p.sh > 0) { p.sh = 0; p.inv = 100; burst(cx, cy, '#3ec8ff'); floatTxt(p.x, p.y - 0.1, '🛡 saved!', '#3ec8ff'); } else killClone(k, i, f); break; } }
+          if (p.inv > 0 || p.gh > 0) break;
         }
         for (const q of PK) {
           if (q.x < p.x - 0.2) continue; if (q.x > p.x + 0.2) break;
@@ -571,6 +583,8 @@
           if (q.k === 'pod') { const add = Math.min(2, FL_MAXN - p.n); p.n += add; p.pods++; floatTxt(q.x, q.y, `+${add} 🐾`, '#3df5ff'); }
           else if (q.k === 'grow') { p.sz = 1; p.szT = 360; floatTxt(q.x, q.y, 'BIG', '#7dff5a'); }
           else if (q.k === 'shrink') { p.sz = 2; p.szT = 360; floatTxt(q.x, q.y, 'tiny', '#c77dff'); }
+          else if (q.k === 'shield') { p.sh = 480; floatTxt(q.x, q.y, '🛡', '#3ec8ff'); }
+          else if (q.k === 'ghost') { p.gh = 300; floatTxt(q.x, q.y, '👻', '#cfe3ff'); }
           else if (q.k === 'heat') { floatTxt(q.x, q.y, '🔥', '#ff7a1a'); X.event('🔥 ' + nm(k) + ' grabbed a heat orb! ' + moment(other(k), 15)); }
         }
       }
@@ -596,6 +610,7 @@
           if (q.seen && n < q.n) burst(q.x, q.y, COL[d.k]);
           q.ty = clamp(s[0] / 1000, 0, 1); q.tx = s[1] / 1000; q.n = n; q.sz = clamp(s[3] | 0, 0, 2);
           q.sc = Math.round(s[4]); q.crashes = s[5] | 0; q.pods = s[6] | 0; q.pen = s[7] | 0;
+          q.sh = s[8] ? 480 : 0; q.gh = s[9] ? 300 : 0;
           if (!q.seen) { q.x = q.tx; q.y = q.ty; q.seen = true; }
         }
         if (d.t === 'fs' && !X.isHost && d.e != null && Number.isFinite(+d.e)) align(+d.e);
@@ -651,9 +666,16 @@
           for (let i = i0; i <= i1; i++) { if (hash(i * 11) < 0.55) continue; const x = i * 38 - off + hash(i * 5) * 20, y = h * 0.86 - 2; ctx.fillStyle = hash(i) < 0.5 ? 'rgba(0,240,255,.8)' : 'rgba(255,60,190,.8)'; ctx.beginPath(); ctx.ellipse(x, y - 4, 4, 2.5, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(x - 0.7, y - 4, 1.4, 4); } }
         for (let i = 0; i < 16; i++) { const x = ((i * 71 + Math.sin(f * 0.02 + i) * 20 - cam * s * 0.5) % w + w) % w, y = h * (0.3 + 0.5 * hash(i * 13)) + Math.sin(f * 0.03 + i * 2) * 10; ctx.fillStyle = `rgba(190,255,90,${0.35 + 0.35 * Math.sin(f * 0.08 + i)})`; ctx.beginPath(); ctx.arc(x, y, 1.6, 0, 7); ctx.fill(); }
         layer(0.6, 90, '#12052a', h * 0.93, h * 0.42, 3);
-        // speed zones
+        // speed + anti-gravity zones
         for (const z of ZN) {
           const x0 = SX(z.x), x1 = SX(z.x + z.w); if (x1 < 0 || x0 > w) continue;
+          if (z.ag) {
+            ctx.fillStyle = 'rgba(160,80,255,.14)'; ctx.fillRect(x0, 0, x1 - x0, h);
+            ctx.fillStyle = 'rgba(220,160,255,.6)'; ctx.font = 'bold 18px -apple-system'; ctx.textAlign = 'center';
+            for (let y = 0.2; y < 0.9; y += 0.22) ctx.fillText('⇅', (x0 + x1) / 2 + Math.sin(f * 0.05 + y * 9) * 5, ((y - f * 0.004) % 1 + 1) % 1 * h);
+            ctx.font = 'bold 10px -apple-system'; ctx.fillText('ANTIGRAV', (x0 + x1) / 2, h * 0.2);
+            continue;
+          }
           const fast = z.f > 1; ctx.fillStyle = fast ? 'rgba(0,255,170,.13)' : 'rgba(80,140,255,.16)'; ctx.fillRect(x0, 0, x1 - x0, h);
           ctx.fillStyle = fast ? 'rgba(0,255,170,.55)' : 'rgba(120,170,255,.6)'; ctx.font = 'bold 18px -apple-system'; ctx.textAlign = 'center';
           for (let y = 0.25; y < 0.85; y += 0.2) ctx.fillText(fast ? '»' : '«', (x0 + x1) / 2 + (fast ? 1 : -1) * ((f * 0.6) % 12), y * h);
@@ -720,7 +742,7 @@
           }
         }
         // pickups
-        const PKC = { pod: ['#3df5ff', '🥚'], grow: ['#7dff5a', '⇧'], shrink: ['#c77dff', '⇩'], heat: ['#ff7a1a', '🔥'] };
+        const PKC = { pod: ['#3df5ff', '🥚'], grow: ['#7dff5a', '⇧'], shrink: ['#c77dff', '⇩'], heat: ['#ff7a1a', '🔥'], shield: ['#3ec8ff', '🛡'], ghost: ['#cfe3ff', '👻'] };
         for (const q of PK) {
           if (q.x < cam - 0.1) continue; if (q.x > cam + vw + 0.1) break;
           const gone = mine.every(k => q.took[k]); if (gone) continue;
@@ -732,10 +754,10 @@
           ctx.globalAlpha = 1;
         }
         // flocks
-        const critter = (x, y, r, col, fl, i, alpha) => {
+        const critter = (x, y, r, col, fl, i, alpha, tilt) => {
           ctx.globalAlpha = alpha * 0.2; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r * 1.8, 0, 7); ctx.fill();
           ctx.globalAlpha = alpha; ctx.fillStyle = '#05020a';
-          ctx.save(); ctx.translate(x - r * 0.25, y - r * 0.1); ctx.rotate(fl > 0 ? -0.9 : 0.35 + Math.sin(f * 0.25 + i) * 0.25);
+          ctx.save(); ctx.translate(x - r * 0.25, y - r * 0.1); ctx.rotate((tilt || 0) + (fl > 0 ? -0.35 : 0.15 + Math.sin(f * 0.25 + i) * 0.15));
           ctx.beginPath(); ctx.ellipse(-r * 0.7, 0, r * 0.95, r * 0.34, 0, 0, 7); ctx.fill(); ctx.restore();
           ctx.beginPath(); for (let j = 0; j < 18; j++) { const a = j / 18 * 6.283, rr = r * (j % 2 ? 1.13 : 0.9); ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fill();
           for (const [ex, ey, er] of [[0.18, -0.18, 0.2], [0.58, -0.12, 0.17]]) {
@@ -748,7 +770,9 @@
         const flock = (k, ghost) => {
           const p = P[k]; if (ghost && !p.seen) return;
           const sc = SCALE[p.sz], blink = p.inv > 0 && Math.floor(p.inv / 5) % 2;
-          for (let i = p.n - 1; i >= 0; i--) { const [cx, cy] = clonePos(p, i, f); critter(SX(cx), cy * s, CR * s * sc * 1.15, COL[k], ghost ? 0 : p.flap, i, ghost ? 0.45 : blink ? 0.35 : 1); }
+          const gho = !ghost && p.gh > 0, tilt = ghost ? 0 : clamp(-(p.vy || 0) * 55, -0.6, 0.5);
+          for (let i = p.n - 1; i >= 0; i--) { const [cx, cy] = clonePos(p, i, f); critter(SX(cx), cy * s, CR * s * sc * 1.15, COL[k], ghost ? 0 : p.flap, i, ghost ? 0.45 : blink ? 0.35 : gho ? 0.5 : 1, tilt); }
+          if (!ghost && p.sh > 0) { const [cx, cy] = clonePos(p, 0, f); ctx.strokeStyle = 'rgba(62,200,255,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(SX(cx), cy * s, CR * s * sc * 2.6, 0, 7); ctx.stroke(); }
           if (ghost || X.solo) { ctx.fillStyle = COL[k]; ctx.font = 'bold 11px -apple-system'; ctx.textAlign = 'center'; ctx.globalAlpha = ghost ? 0.7 : 0.9; ctx.fillText(`${nm(k)} ×${p.n}`, SX(p.x), (p.y - 0.06 * sc) * s - 6); ctx.globalAlpha = 1; }
         };
         if (X.solo) { flock('h', false); flock('g', false); } else { flock(other(X.me), true); flock(X.me, false); }
@@ -759,9 +783,10 @@
         }
         ctx.globalAlpha = 1;
         if (X.solo) { ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(w / 2 - 0.5, 0, 1, h); }
-        if (cd > 0) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#fff'; ctx.font = 'bold 44px -apple-system'; ctx.textAlign = 'center'; ctx.fillText(Math.ceil(cd / 60), w / 2, h / 2); ctx.font = '15px -apple-system'; ctx.fillText('Tap to flap · keep your flock alive', w / 2, h / 2 + 30); }
+        if (cd > 0) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#fff'; ctx.font = 'bold 44px -apple-system'; ctx.textAlign = 'center'; ctx.fillText(Math.ceil(cd / 60), w / 2, h / 2); ctx.font = '15px -apple-system'; ctx.fillText('Hold to fly · keep your flock alive', w / 2, h / 2 + 30); }
         const tl = Math.max(0, Math.ceil(FL_TIME - elapsed() / 1000)), SZ = ['', ' ⇧', ' ⇩'];
-        const str = `<span class="on" data-fl="h" data-n="${P.h.n}">🔴 ${esc(nm('h'))} 🐾${P.h.n}${SZ[P.h.sz]} · <b>${scoreOf('h')}</b></span><span>⏱ ${tl}s</span><span class="on" data-fl="g" data-n="${P.g.n}"><b>${scoreOf('g')}</b> · 🐾${P.g.n}${SZ[P.g.sz]} ${esc(nm('g'))} 🟡</span>`;
+        const FXG = p => (p.sh > 0 ? ' 🛡' : '') + (p.gh > 0 ? ' 👻' : '') + (p.ag ? ' ⇅' : '');
+        const str = `<span class="on" data-fl="h" data-n="${P.h.n}">🔴 ${esc(nm('h'))} 🐾${P.h.n}${SZ[P.h.sz]}${FXG(P.h)} · <b>${scoreOf('h')}</b></span><span>⏱ ${tl}s</span><span class="on" data-fl="g" data-n="${P.g.n}"><b>${scoreOf('g')}</b> · 🐾${P.g.n}${SZ[P.g.sz]}${FXG(P.g)} ${esc(nm('g'))} 🟡</span>`;
         if (str !== hudStr) { hudStr = str; hud.innerHTML = str; }
       }
       const stop = loop({ update, draw });

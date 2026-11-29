@@ -11,10 +11,14 @@
   const WP = {
     baz: { e: '🚀', l: 'Bazooka', n: -1, R: 0.075, D: 50, wind: 1, aim: 1 },
     gren: { e: '💣', l: 'Grenade', n: -1, R: 0.07, D: 50, fuse: 360, aim: 1 },
-    clus: { e: '🧨', l: 'Cluster', n: 2, R: 0.06, D: 35, split: 1, aim: 1 },
+    clus: { e: '🎆', l: 'Cluster', n: 2, R: 0.06, D: 35, split: 1, aim: 1 },
     shot: { e: '🔫', l: 'Shotgun', n: -1, R: 0.025, D: 25, aim: 1 },
+    uzi: { e: '💨', l: 'Uzi burst', n: 2, burst: 1, aim: 1 },
     air: { e: '✈️', l: 'Airstrike', n: 1, R: 0.055, D: 30, tap: 1 },
+    sheep: { e: '🐑', l: 'Sheep', n: 1, R: 0.085, D: 60, sheep: 1, aim: 1 },
     tele: { e: '🌀', l: 'Teleport', n: 1, tap: 1 },
+    dyn: { e: '🧨', l: 'Dynamite', n: 1, R: 0.095, D: 70, fuse: 240, drop: 1, tap: 1 },
+    mine: { e: '⚫', l: 'Mine', n: 2, tap: 1, mine: 1 },
     love: { e: '💋', l: 'Love Bomb', n: 2, R: 0.045, D: 25, split: 1, love: 1, aim: 1 },
   };
   const WK = Object.keys(WP), isW = w => WK.includes(w);
@@ -37,13 +41,26 @@
     const k = Wd.turn, me = worms[k][Wd.wi[k]];
     const flat = []; KK.forEach(kk => worms[kk].forEach((w, i) => flat.push({ w, kk, i })));
     flat.forEach(o => { o.w.vx = 0; o.w.vy = 0; o.w.air = 0; o.w.top = o.w.y; });
+    const mines = (Array.isArray(Wd.mines) ? Wd.mines : []).map(m => ({ x: N(m[0], 0.5), y: N(m[1], 0.6), arm: N(m[2], 0) | 0 }));
+    const barrels = (Array.isArray(Wd.barrels) ? Wd.barrels : []).map(b => ({ x: N(b[0], 0.5), y: N(b[1], 0.6) }));
     const P = [], booms = [], hurt = {}, frames = [], deaths = [];
     const add = (o) => P.push(Object.assign({ fuse: 1e9, age: 0 }, o));
     if (act.k === 'fire') {
-      const wp = WP[act.w], [vx, vy] = launch(act.w, act.ang, act.pow);
-      add({ k: act.w, x: me.x, y: me.y - 0.04, vx, vy, R: wp.R, D: wp.D, wind: wp.wind, fuse: wp.fuse || 1e9, split: wp.split, love: wp.love, own: 1 });
+      const wp = WP[act.w];
+      if (wp.burst) { // uzi: a flat burst of pellets
+        for (let j = 0; j < 8; j++) add({ k: 'uzi', x: me.x, y: me.y - 0.04, vx: Math.cos(act.ang) * 0.052 + (rand() - 0.5) * 0.005, vy: Math.sin(act.ang) * 0.052 + (rand() - 0.5) * 0.007, R: 0.013, D: 3, fuse: 1e9, own: 1, delay: j * 4 });
+      } else {
+        const [vx, vy] = launch(act.w, act.ang, act.pow);
+        add({ k: act.w, x: me.x, y: me.y - 0.04, vx, vy, R: wp.R, D: wp.D, wind: wp.wind, fuse: wp.fuse || (wp.sheep ? 480 : 1e9), split: wp.split, love: wp.love, sheep: wp.sheep, own: 1 });
+      }
     } else if (act.k === 'air') {
       for (let j = 0; j < 4; j++) add({ k: 'air', x: clamp(act.x + (j - 1.5) * 0.035, 0, 1), y: -0.05 - j * 0.04, vx: Wd.wind * 0.0001, vy: 0.004, R: WP.air.R, D: WP.air.D });
+    } else if (act.k === 'dyn') { // dropped at the worm's feet: big blast, so it sprints away
+      add({ k: 'dyn', x: me.x, y: me.y - 0.02, vx: 0, vy: 0.001, R: WP.dyn.R, D: WP.dyn.D, fuse: WP.dyn.fuse, own: 1 });
+    } else if (act.k === 'minedet') { // a worm stepped on an armed mine
+      const mx = clamp(N(act.x, 0.5), 0.02, 0.98);
+      for (let mi = mines.length - 1; mi >= 0; mi--) if (Math.abs(mines[mi].x - mx) < 0.01) mines.splice(mi, 1);
+      add({ k: 'boom', x: mx, y: gAt(T, mx), vx: 0, vy: 0, R: 0.055, D: 45, fuse: 1 });
     } else if (act.k === 'jump') { me.air = 1; me.top = me.y; me.vx = act.d * 0.0035; me.vy = -0.008; }
     function explode(p) {
       booms.push([frames.length, r3(p.x), r3(p.y), p.R, p.love ? 1 : 0]);
@@ -57,21 +74,47 @@
         const f = (DR - d) / DR * p.D / 50; w.air = 1; w.top = Math.min(w.top, w.y);
         w.vx += Math.sign(dx || 1) * 0.006 * f; w.vy -= 0.006 * f;
       }
+      // barrels chain-detonate; armed mines get triggered
+      for (let bi = barrels.length - 1; bi >= 0; bi--) {
+        const b = barrels[bi];
+        if (Math.hypot(b.x - p.x, b.y - p.y) < p.R * 2.1) { barrels.splice(bi, 1); add({ k: 'boom', x: b.x, y: b.y - 0.01, vx: 0, vy: 0, R: 0.075, D: 45, fuse: 18, own: 1 }); }
+      }
+      for (let mi = mines.length - 1; mi >= 0; mi--) {
+        const m = mines[mi];
+        if (m.arm <= 0 && Math.hypot(m.x - p.x, m.y - p.y) < p.R * 1.9) { mines.splice(mi, 1); add({ k: 'boom', x: m.x, y: m.y, vx: 0, vy: 0, R: 0.055, D: 45, fuse: 25, own: 1 }); }
+      }
       if (p.split) for (let j = 0; j < 4; j++) add({ k: p.love ? 'lovelet' : 'let', x: p.x, y: p.y - 0.01, vx: (j - 1.5) * 0.0035 + (rand() - 0.5) * 0.002, vy: -0.008 - rand() * 0.004, R: p.love ? 0.03 : 0.035, D: p.love ? 15 : 20, love: p.love, fuse: 1e9 });
     }
     for (let s = 0; s < 2400; s++) {
       for (const p of P.slice()) {
+        if (p.delay > 0) { p.delay--; continue; }
         stepProj(p, Wd.wind); p.age++; p.fuse--;
         let gone = p.x < -0.05 || p.x > 1.05 || p.y > 1.05 || (p.y >= wat && p.y < gAt(T, p.x));
         let hitW = false;
-        if (p.k !== 'gren') for (const o of flat) if (o.w.alive && !(o.w === me && p.own && p.age < 12) && (o.w.x - p.x) ** 2 + (o.w.y - 0.015 - p.y) ** 2 < 0.0004) hitW = true;
+        if (p.k !== 'gren' && p.k !== 'dyn') for (const o of flat) if (o.w.alive && !(o.w === me && p.own && p.age < 12) && (o.w.x - p.x) ** 2 + (o.w.y - 0.015 - p.y) ** 2 < 0.0004) hitW = true;
         const hitT = p.y >= gAt(T, p.x) && p.x >= 0 && p.x <= 1;
         if (!gone && (hitT || hitW)) {
           if (p.k === 'gren') { p.y = gAt(T, p.x) - 0.002; p.vy = -Math.abs(p.vy) * 0.45; p.vx *= 0.7; }
+          else if (p.k === 'sheep') {
+            if (hitW || ++p.b > 4) { explode(p); gone = true; }
+            else { p.y = gAt(T, p.x) - 0.002; p.vy = -Math.abs(p.vy) * 0.5 - 0.002; p.vx *= 0.92; }
+          }
+          else if (p.k === 'dyn') { p.y = gAt(T, p.x) - 0.002; p.vx = 0; p.vy = 0; }
           else { explode(p); gone = true; }
         }
         if (!gone && p.fuse <= 0) { explode(p); gone = true; }
         if (gone) P.splice(P.indexOf(p), 1);
+      }
+      // dynamite auto-retreat: the dropper sprints away from the blast
+      const dynP = P.find(q => q.k === 'dyn' && q.own);
+      if (dynP && me.alive) { me.vx = Math.sign(me.x - dynP.x || 1) * 0.0055; me.vy = Math.min(me.vy, 0.0005); }
+      // armed mines go off when a worm crawls over them
+      for (let mi = mines.length - 1; mi >= 0; mi--) {
+        const m = mines[mi]; if (m.arm > 0) continue;
+        for (const o of flat) {
+          const w = o.w; if (!w.alive) continue;
+          if ((w.x - m.x) ** 2 + (w.y - m.y) ** 2 < 0.0009) { mines.splice(mi, 1); add({ k: 'boom', x: m.x, y: m.y, vx: 0, vy: 0, R: 0.055, D: 45, fuse: 8, own: 1 }); break; }
+        }
       }
       // worm physics
       let moving = false;
@@ -95,7 +138,8 @@
         } else { w.vx = 0; w.y = gy; }
         if (w.y >= wat) { w.alive = false; w.hp = 0; w.drown = 1; w.air = 0; }
       }
-      if (s % SAMPLE === 0) frames.push([P.map(p => [r3(p.x), r3(p.y), p.love ? 1 : 0]), moving ? flat.map(o => [r3(o.w.x), r3(o.w.y)]) : 0]);
+      if (dynP && me.alive) moving = true; // keep the sim alive while the fuse burns
+      if (s % SAMPLE === 0) frames.push([P.map(p => [r3(p.x), r3(p.y), p.love ? 1 : 0, p.k === 'sheep' ? 's' : p.k === 'dyn' ? 'd' : p.k === 'boom' ? 'b' : p.k === 'uzi' ? 'u' : 0]), moving ? flat.map(o => [r3(o.w.x), r3(o.w.y)]) : 0]);
       if (!P.length && !moving && s > 2) break;
     }
     for (const o of flat) {
@@ -106,7 +150,7 @@
       w.hp = Math.max(0, Math.round(w.hp)); delete w.vx; delete w.vy; delete w.air; delete w.top; delete w.drown;
     }
     const fallen = flat.filter(o => o.w.fall).map(o => [o.kk, o.i, o.w.fall]); flat.forEach(o => delete o.w.fall);
-    return { T, worms, frames, booms, hurt: Object.values(hurt), fallen, deaths };
+    return { T, worms, frames, booms, hurt: Object.values(hurt), fallen, deaths, mines: mines.map(m => [r3(m.x), r3(m.y), m.arm | 0]), barrels: barrels.map(b => [r3(b.x), r3(gAt(T, b.x))]) };
   }
   // Coerce a peer-supplied state into numbers/booleans only (names never come from the wire).
   function cleanW(d) {
@@ -124,19 +168,22 @@
       wind: clamp(N(d.wind, 0), -20, 20), wpn: isW(d.wpn) ? d.wpn : 'baz', steps: clamp(N(d.steps, 0) | 0, 0, 99), sg: clamp(N(d.sg, 0) | 0, 0, 2),
       wat: clamp(N(d.wat, WAT), 0.1, 1.2), shots: N(d.shots, 0) | 0, sd: N(d.sd, 0) ? 1 : 0, seq: N(d.seq, 0) | 0, tleft: clamp(N(d.tleft, 30), 0, 60),
       msg: typeof d.msg === 'string' ? d.msg.slice(0, 80) : '',
+      mines: (Array.isArray(d.mines) ? d.mines : []).slice(0, 12).map(m => [clamp(N(m && m[0], 0.5), 0, 1), clamp(N(m && m[1], 0.6), 0, 1.2), clamp(N(m && m[2], 0) | 0, 0, 9)]),
+      barrels: (Array.isArray(d.barrels) ? d.barrels : []).slice(0, 10).map(b => [clamp(N(b && b[0], 0.5), 0, 1), clamp(N(b && b[1], 0.6), 0, 1.2)]),
+      crates: (Array.isArray(d.crates) ? d.crates : []).slice(0, 4).map(c => [clamp(N(c && c[0], 0.5), 0, 1), c && c[1] === 'h' ? 'h' : c && c[1] === 'l' ? 'l' : 'a']),
     };
   }
   function cleanAnim(d) {
     const pt = a => [clamp(N(a && a[0], 0), -0.2, 1.2), clamp(N(a && a[1], 0), -1, 1.5)];
     const frames = (Array.isArray(d.frames) ? d.frames : []).slice(0, 800).map(f => [
-      (Array.isArray(f && f[0]) ? f[0] : []).slice(0, 12).map(p => [...pt(p), N(p && p[2], 0) ? 1 : 0]),
+      (Array.isArray(f && f[0]) ? f[0] : []).slice(0, 12).map(p => [...pt(p), N(p && p[2], 0) ? 1 : 0, ['s', 'd', 'b', 'u'].includes(p && p[3]) ? p[3] : 0]),
       Array.isArray(f && f[1]) ? f[1].slice(0, PER * 2).map(pt) : 0]);
     const booms = (Array.isArray(d.booms) ? d.booms : []).slice(0, 40).map(b => [N(b && b[0], 0) | 0, ...pt([b && b[1], b && b[2]]), clamp(N(b && b[3], 0.05), 0, 0.1), N(b && b[4], 0) ? 1 : 0]);
     const hurt = (Array.isArray(d.hurt) ? d.hurt : []).slice(0, 6).map(h => [h && h[0] === 'g' ? 'g' : 'h', clamp(N(h && h[1], 0) | 0, 0, PER - 1), Number(h && h[2]) | 0, 0]);
     return { frames, booms, hurt, seq: N(d.seq, 0) | 0, W: cleanW(d.W) };
   }
   const wiggle = {
-    name: 'Wiggle Wars', emoji: '🪱', desc: 'Three worms, seven weapons and destructible ground. Challenge brings gusts and rising water.', rt: true,
+    name: 'Wiggle Wars', emoji: '🪱', desc: 'Three worms, eleven weapons, mines, explosive barrels and supply crates on destructible ground. Challenge brings gusts and rising water.', rt: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { esc, nm, other, trig, rnd } = H();
@@ -169,7 +216,8 @@
         if (rand() < 0.5) spots.reverse();
         const mk = x => ({ x: r4(x), y: r4(gAt(t, x)), hp: quick ? 65 : 100, alive: true });
         const ammo = {}; for (const kk of KK) { ammo[kk] = {}; for (const w of WK) ammo[kk][w] = WP[w].n; }
-        W = { t: t.map(r4), worms: { h: [spots[0], spots[2], spots[4]].map(mk), g: [spots[1], spots[3], spots[5]].map(mk) }, ammo, turn: X.g.turn === 'g' ? 'g' : 'h', wi: { h: 0, g: 0 }, wind: Math.round((rand() - 0.5) * windRange), wpn: 'baz', steps: 0, sg: 0, msg: 'Drag back from anywhere to aim, release to fire.', wat: WAT, shots: 0, sd: 0, seq: 0, fb: 0, lws: { h: 0, g: 0 } }; W.ro = { h: -1, g: -1 }; W.ro[W.turn] = 0;
+        const barrels = []; for (let i = 0; i < 3; i++) { const bx = 0.08 + rand() * 0.84; barrels.push([r4(bx), r4(gAt(t, bx))]); }
+        W = { t: t.map(r4), worms: { h: [spots[0], spots[2], spots[4]].map(mk), g: [spots[1], spots[3], spots[5]].map(mk) }, ammo, mines: [], barrels, crates: [], turn: X.g.turn === 'g' ? 'g' : 'h', wi: { h: 0, g: 0 }, wind: Math.round((rand() - 0.5) * windRange), wpn: 'baz', steps: 0, sg: 0, msg: 'Drag back from anywhere to aim, release to fire.', wat: WAT, shots: 0, sd: 0, seq: 0, fb: 0, lws: { h: 0, g: 0 } }; W.ro = { h: -1, g: -1 }; W.ro[W.turn] = 0;
       }
       const TURN = quick ? 18000 : 30000;
       let anim = null, pend = null, aim = null, over = false, dl = Date.now() + TURN, pz = 0, shake = 0, parts = [], floats = [];
@@ -179,7 +227,7 @@
       const evQ = []; let evT = 0;
       const pump = () => { evT = 0; if (!evQ.length || !alive) return; X.event(evQ.shift()); if (evQ.length) evT = setTimeout(pump, 2300); };
       const toast = t => { evQ.push(t); if (!evT) pump(); };
-      const pack = () => ({ t: W.t.map(r4), worms: { h: W.worms.h.map(w => ({ x: r4(w.x), y: r4(w.y), hp: w.hp | 0, alive: !!w.alive })), g: W.worms.g.map(w => ({ x: r4(w.x), y: r4(w.y), hp: w.hp | 0, alive: !!w.alive })) }, ammo: W.ammo, turn: W.turn, wi: W.wi, wind: W.wind, wpn: W.wpn, steps: W.steps, sg: W.sg, wat: r4(wat()), shots: W.shots, sd: W.sd, seq: W.seq, tleft: tleft(), msg: W.msg });
+      const pack = () => ({ t: W.t.map(r4), worms: { h: W.worms.h.map(w => ({ x: r4(w.x), y: r4(w.y), hp: w.hp | 0, alive: !!w.alive })), g: W.worms.g.map(w => ({ x: r4(w.x), y: r4(w.y), hp: w.hp | 0, alive: !!w.alive })) }, ammo: W.ammo, turn: W.turn, wi: W.wi, wind: W.wind, wpn: W.wpn, steps: W.steps, sg: W.sg, wat: r4(wat()), shots: W.shots, sd: W.sd, seq: W.seq, tleft: tleft(), msg: W.msg, mines: (W.mines || []).map(m => [r4(m[0]), r4(m[1]), m[2] | 0]), barrels: (W.barrels || []).map(b => [r4(b[0]), r4(b[1])]), crates: (W.crates || []).map(c => [r4(c[0]), c[1] === 'h' || c[1] === 'l' ? c[1] : 'a']) });
       const sync = () => { if (X.isHost && W) { W.seq = (W.seq | 0) + 1; X.send({ t: 'ww', W: pack() }); } };
       const setW = nw => { if (!nw) return; W = nw; dl = Date.now() + N(W.tleft, 30) * 1000; };
       sync(); const rs = setInterval(() => { if (!anim) sync(); }, 3000);
@@ -225,13 +273,33 @@
         const k = W.turn;
         if (a.k === 'wpn') {
           if (!isW(a.w) || W.sg || ammoOf(k, a.w) === 0) return;
-          W.wpn = a.w; W.msg = WP[a.w].tap ? 'Tap the map to pick a target.' : ''; sync(); paintHud(); return;
+          W.wpn = a.w; W.msg = (a.w === 'mine' || a.w === 'dyn') ? 'Tap anywhere to drop it at your worm’s feet.' : WP[a.w].tap ? 'Tap the map to pick a target.' : ''; sync(); paintHud(); return;
         }
         if (a.k === 'walk') {
           if (W.steps >= 12) return; const w = cur(); const nx = clamp(w.x + (N(a.d, 1) > 0 ? 0.012 : -0.012), 0.02, 0.98), ng = gAt(W.t, nx);
           if (ng > w.y - 0.03) {
             const drop = ng - w.y; w.x = r4(nx); w.y = r4(ng); W.steps++;
             if (drop > 0.09) { const dmg = Math.round((drop - 0.09) * 220); w.hp -= dmg; W.msg = `Ouch, −${dmg} fall`; }
+            // armed mines go off underfoot
+            for (let mi = 0; mi < (W.mines || []).length; mi++) {
+              const m = W.mines[mi];
+              if (m[2] <= 0 && Math.abs(m[0] - w.x) < 0.025 && Math.abs(m[1] - w.y) < 0.05) {
+                W.mines.splice(mi, 1);
+                toast(`⚫ ${nm(k)} stepped on a mine!`);
+                runSim({ k: 'minedet', x: m[0] }, true);
+                return;
+              }
+            }
+            // supply crates
+            for (let ci = 0; ci < (W.crates || []).length; ci++) {
+              const cr = W.crates[ci];
+              if (Math.abs(cr[0] - w.x) < 0.02) {
+                W.crates.splice(ci, 1); ci--;
+                if (cr[1] === 'h') { w.hp = Math.min(100, Math.max(1, (w.hp | 0) + 25)); W.msg = '📦 +25 HP!'; toast(`📦 ${wname(k, W.wi[k])} grabbed a health crate! +25 HP`); }
+                else if (cr[1] === 'l') { if (ammoOf(k, 'love') >= 0) W.ammo[k].love = Math.min(9, ammoOf(k, 'love') + 1); W.msg = '📦 💋 Love Bomb +1'; toast(`💋 ${nm(k)}’s crate: +1 Love Bomb! ${H().moment(other(k), 15)}`); }
+                else { const pool = ['sheep', 'dyn', 'uzi', 'mine', 'clus', 'air'], wp2 = pool[rnd(pool.length)]; if (ammoOf(k, wp2) >= 0) W.ammo[k][wp2] = Math.min(9, ammoOf(k, wp2) + 1); W.msg = `📦 ${WP[wp2].l} +1`; toast(`📦 ${nm(k)} found ${WP[wp2].e} ${WP[wp2].l} in the crate!`); }
+              }
+            }
             if (w.y >= wat() || w.hp <= 0) { w.alive = false; w.hp = 0; reportDeaths([[k, W.wi[k], w.y >= wat() ? 'd' : 'k']]); if (won()) return; nextTurn(); }
           }
           sync(); paintHud(); return;
@@ -241,6 +309,8 @@
           const x = clamp(N(a.x, 0.5), 0.02, 0.98), wp = W.wpn;
           if (!WP[wp].tap || ammoOf(k, wp) === 0) return;
           W.ammo[k][wp]--;
+          if (wp === 'mine') { const c = cur(); W.mines.push([r4(c.x), r4(gAt(W.t, c.x)), 3]); W.wpn = 'baz'; W.msg = '⚫ Planted! It arms after 2 turns.'; sync(); paintHud(); nextTurn(); sync(); return; }
+          if (wp === 'dyn') { W.wpn = 'baz'; W.msg = '🧨 Run away!'; runSim({ k: 'dyn' }, true); return; }
           if (wp === 'tele') { const w = cur(); w.x = r4(x); w.y = r4(gAt(W.t, x)); W.wpn = 'baz'; W.msg = '🌀 Poof!'; if (w.y >= wat()) { w.alive = false; w.hp = 0; reportDeaths([[k, W.wi[k], 'd']]); if (won()) return; nextTurn(); } sync(); paintHud(); return; }
           runSim({ k: 'air', x }, true); return;
         }
@@ -254,6 +324,7 @@
       }
       function resolve(sim, endTurn) {
         W.t = sim.T.map(r4); W.worms = { h: sim.worms.h.map(w => ({ ...w, x: r4(w.x), y: r4(w.y) })), g: sim.worms.g.map(w => ({ ...w, x: r4(w.x), y: r4(w.y) })) };
+        W.mines = sim.mines || W.mines || []; W.barrels = sim.barrels || W.barrels || [];
         for (const [kk, i, dmg, love] of sim.hurt) if (love) toast(`💋 Love bomb! ${H().moment(kk, 15)}`);
         const deaths = sim.deaths.slice();
         if (endTurn) {
@@ -262,6 +333,12 @@
             W.wat = Math.max(0.2, wat() - 0.02);
             if (!W.sd) { W.sd = 1; X.event('🌊 Sudden death — the water is rising!'); }
             for (const kk of KK) W.worms[kk].forEach((w, i) => { if (w.alive && w.y >= W.wat) { w.alive = false; w.hp = 0; deaths.push([kk, i, 'd']); } });
+          }
+          for (const m of (W.mines || [])) if (m[2] > 0) m[2]--; // mines arm a couple of turns after planting
+          if ((W.shots | 0) % 2 === 0 && (W.crates || []).length < 2) { // supply drop, every other turn
+            const r = rnd(1000) / 1000, cx = r4(0.15 + r * 0.7);
+            W.crates = (W.crates || []).concat([[cx, r < 0.45 ? 'h' : r < 0.85 ? 'a' : 'l']]);
+            toast('📦 A supply crate parachuted in — walk into it!');
           }
         }
         reportDeaths(deaths);
@@ -357,6 +434,10 @@
         ctx.fillStyle = '#4a1a3a'; ctx.beginPath(); ctx.moveTo(0, h);
         T.forEach((y, i) => ctx.lineTo((i / WN) * w, y * h)); ctx.lineTo(w, h); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = '#ff7ab0'; ctx.lineWidth = 3; ctx.beginPath(); T.forEach((y, i) => (i ? ctx.lineTo((i / WN) * w, y * h) : ctx.moveTo(0, y * h))); ctx.stroke();
+        // barrels, mines, supply crates
+        for (const b of (W.barrels || [])) { const x = b[0] * w, y = b[1] * h; ctx.fillStyle = '#a32830'; ctx.fillRect(x - 4, y - 11, 8, 11); ctx.fillStyle = '#ffd23f'; ctx.fillRect(x - 4, y - 7.5, 8, 2.6); ctx.strokeStyle = '#2b0d10'; ctx.lineWidth = 1; ctx.strokeRect(x - 4, y - 11, 8, 11); ctx.fillStyle = '#fff'; ctx.font = '7px -apple-system'; ctx.textAlign = 'center'; ctx.fillText('☠', x, y - 3); }
+        for (const m of (W.mines || [])) { const x = m[0] * w, y = m[1] * h, on = m[2] <= 0 && Math.floor(performance.now() / 280) % 2 === 0; ctx.fillStyle = '#222'; ctx.beginPath(); ctx.ellipse(x, y, 6, 3.2, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = on ? '#ff3b30' : '#777'; ctx.beginPath(); ctx.arc(x, y - 2, 1.7, 0, 7); ctx.fill(); if (m[2] > 0) { ctx.fillStyle = '#fff'; ctx.font = 'bold 8px -apple-system'; ctx.textAlign = 'center'; ctx.fillText(String(m[2]), x, y - 7); } }
+        for (const cr of (W.crates || [])) { const x = cr[0] * w, y = gAt(T, cr[0]) * h; ctx.font = '15px serif'; ctx.textAlign = 'center'; ctx.fillText('📦', x, y - 1); ctx.fillStyle = cr[1] === 'h' ? 'rgba(255,69,97,.9)' : cr[1] === 'l' ? 'rgba(255,95,162,.9)' : 'rgba(200,210,255,.8)'; ctx.font = '10px serif'; ctx.fillText(cr[1] === 'h' ? '❤' : cr[1] === 'l' ? '💋' : '🔫', x, y - 18 + Math.sin(performance.now() / 300) * 2); }
         // worms
         const fi = anim ? Math.min(Math.floor(anim.i), anim.frames.length - 1) : -1;
         let wpos = null; if (anim) { for (let j = fi; j >= 0; j--) if (anim.frames[j] && anim.frames[j][1]) { wpos = anim.frames[j][1]; break; } }
@@ -373,7 +454,14 @@
         // projectiles
         if (anim) {
           const f = anim.frames[fi];
-          if (f && anim.i < anim.frames.length) for (const p of f[0]) { ctx.fillStyle = p[2] ? '#ff5fa2' : '#fff'; ctx.shadowColor = p[2] ? '#ff5fa2' : '#ffde59'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(p[0] * w, p[1] * h, 4, 0, 7); ctx.fill(); ctx.shadowBlur = 0; }
+          if (f && anim.i < anim.frames.length) for (const p of f[0]) {
+            const x = p[0] * w, y = p[1] * h;
+            if (p[3] === 's') { ctx.font = '14px serif'; ctx.textAlign = 'center'; ctx.fillText('🐑', x, y + 4); }
+            else if (p[3] === 'd') { ctx.font = '12px serif'; ctx.textAlign = 'center'; ctx.fillText('🧨', x, y + 3); }
+            else if (p[3] === 'b') { ctx.fillStyle = 'rgba(255,59,48,.85)'; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill(); }
+            else if (p[3] === 'u') { ctx.strokeStyle = '#ffe14d'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 8, y + 2); ctx.stroke(); }
+            else { ctx.fillStyle = p[2] ? '#ff5fa2' : '#fff'; ctx.shadowColor = p[2] ? '#ff5fa2' : '#ffde59'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); ctx.shadowBlur = 0; }
+          }
         }
         // particles
         for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life--; ctx.globalAlpha = clamp(p.life / 30, 0, 1); ctx.fillStyle = p.col; if (p.heart) { ctx.font = '10px serif'; ctx.fillText('💗', p.x, p.y); } else ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3); }
