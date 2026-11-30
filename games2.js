@@ -137,7 +137,7 @@
   }
   const GLY = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
   G2.chess = {
-    name: 'Speed Chess', emoji: '♟️', desc: '40 moves each, then material decides. Lose your queen = pay.',
+    name: 'Speed Chess', emoji: '♟️', desc: window.HM_FAMILY ? '40 moves each, then material decides.' : '40 moves each, then material decides. Lose your queen = pay.',
     init(g) {
       const back = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
       g.b = Array(64).fill(null);
@@ -189,10 +189,10 @@
 
   // ======================= HOT CHARADES (Heads Up-style) =======================
   G2.charades = {
-    name: 'Hot Charades', emoji: '🎭', desc: 'Act out spicy words, no talking. 45 s each, most guessed wins.', formats: true,
+    name: window.HM_FAMILY ? 'Charades' : 'Hot Charades', emoji: '🎭', desc: window.HM_FAMILY ? 'Act out the word, no talking. 45 s each, most guessed wins.' : 'Act out spicy words, no talking. 45 s each, most guessed wins.', formats: true,
     init(g) { g.round = 0; g.actor = g.turn; g.word = null; g.score = { h: 0, g: 0 }; g.used = []; g.end = 0; g.state = 'ready'; },
     nextWord(g) {
-      const L = H().S.lvl, list = WORDS[L].concat(L > 0 ? WORDS[L - 1] : []);
+      const L = H().S.lvl, list = BANK_WORDS[L].concat(L > 0 ? BANK_WORDS[L - 1] : []);
       const left = list.filter(w => !g.used.includes(w)); const pool = left.length ? left : list;
       g.word = pool[H().rnd(pool.length)]; g.used.push(g.word);
       g.style = CHARADES_STYLES[H().rnd(CHARADES_STYLES.length)];
@@ -232,10 +232,10 @@
 
   // ======================= WHO KNOWS ME? (Psych/Paired-style) =======================
   G2.quiz = {
-    name: 'Who Knows Me?', emoji: '💞', desc: 'Answer about yourself in secret; your partner guesses. 6 questions.', simul: true,
+    name: 'Who Knows Me?', emoji: window.HM_FAMILY ? '❓' : '💞', desc: window.HM_FAMILY ? 'Answer about yourself in secret; the other player guesses. 6 questions.' : 'Answer about yourself in secret; your partner guesses. 6 questions.', simul: true,
     init(g) { g.n = 0; g.subj = g.turn; g.q = null; g.ans = null; g.guess = null; g.score = { h: 0, g: 0 }; g.used = []; this.newQ(g); },
     newQ(g) {
-      const L = H().S.lvl, pool = QUIZ[L].concat(L > 0 ? QUIZ[L - 1] : []);
+      const L = H().S.lvl, pool = BANK_QUIZ[L].concat(L > 0 ? BANK_QUIZ[L - 1] : []);
       let i = H().rnd(pool.length), tries = 0; while (g.used.includes(pool[i][0]) && tries++ < 20) i = H().rnd(pool.length);
       g.used.push(pool[i][0]); g.q = pool[i]; g.ans = null; g.guess = null; g.reveal = false;
     },
@@ -344,7 +344,7 @@
     document.addEventListener('pointercancel', stop);
   });
   G2.pong = {
-    name: 'Beer Pong', emoji: '🥤', desc: 'Drag from the ball and let go — it lands where you release. Sink their three cups in six throws.', formats: true,
+    name: window.HM_FAMILY ? 'Cup Pong' : 'Beer Pong', emoji: '🥤', desc: 'Drag from the ball and let go — it lands where you release. Sink their three cups in six throws.', formats: true,
     init(g) {
       const { cups } = pongRules(g.format);
       g.cups = { h: Array(cups).fill(1), g: Array(cups).fill(1) };
@@ -445,7 +445,7 @@
 
   // ======================= DRAW & GUESS (skribbl-style, real-time) =======================
   G2.draw = {
-    name: 'Draw & Guess', emoji: '🎨', desc: 'Sketch concrete spicy doodles — objects, scenes, stick figures — while your partner races to guess. 2 rounds each, 60 s.', rt: true, formats: true,
+    name: 'Draw & Guess', emoji: '🎨', desc: window.HM_FAMILY ? 'Sketch the prompt — objects, scenes, stick figures — while the other player races to guess. 2 rounds each, 60 s.' : 'Sketch concrete spicy doodles — objects, scenes, stick figures — while your partner races to guess. 2 rounds each, 60 s.', rt: true, formats: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { esc, nm, other, rnd } = H();
@@ -493,7 +493,7 @@
       }
       function newWord() {
         // the drawable bank, not the charades bank — every word here is something you can sketch
-        const list = DRAWWORDS[L].concat(L > 0 ? DRAWWORDS[L - 1] : []);
+        const list = BANK_DRAWS[L].concat(L > 0 ? BANK_DRAWS[L - 1] : []);
         const left = list.filter(w => !R.used.includes(w)); const pool = left.length ? left : list;
         R.word = pool[rnd(pool.length)]; R.used.push(R.word);
         R.style = DRAW_STYLES[rnd(DRAW_STYLES.length)];
@@ -563,9 +563,16 @@
     mark: () => '🎨',
   };
 
+  // Family Game Night: one big all-ages bank per game, chosen at load (family-content.js runs first).
+  // Declared after the adult banks so the adult fallbacks are already initialised here.
+  const FAMILY_BANKS = !!window.HM_FAMILY;
+  const BANK_WORDS = FAMILY_BANKS && Array.isArray(window.HM_FAMILY_WORDS) ? window.HM_FAMILY_WORDS : WORDS;
+  const BANK_DRAWS = FAMILY_BANKS && Array.isArray(window.HM_FAMILY_DRAWS) ? window.HM_FAMILY_DRAWS : DRAWWORDS;
+  const BANK_QUIZ = FAMILY_BANKS && Array.isArray(window.HM_FAMILY_QUIZ) ? window.HM_FAMILY_QUIZ : QUIZ;
+
   // Test hook: the variation banks, so probes can prove their size and uniqueness.
   window.__hmVariation = {
-    words: WORDS.map(l => l.slice()), draws: DRAWWORDS.map(l => l.slice()),
+    words: BANK_WORDS.map(l => l.slice()), draws: BANK_DRAWS.map(l => l.slice()),
     charadeStyles: CHARADES_STYLES.slice(), drawStyles: DRAW_STYLES.slice(),
   };
 

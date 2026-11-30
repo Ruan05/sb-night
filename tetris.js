@@ -43,7 +43,7 @@
       const dur = DUR(X.g.format);
       el.innerHTML = `<div class="rthud" id="thud"></div><div class="rtbox" id="tbox"></div><p class="muted small">${X.solo
         ? `Split screen — top half is ${esc(nm('g'))} 🟡, bottom half is ${esc(nm('h'))} 🔴.`
-        : 'Your well against theirs.'} Tap = rotate · drag ←/→ = move · drag ↓ = soft drop · flick ↑ = hard drop. Double sends 1 junk row, triple 2, a Tetris 4 — 🔥 dares fly both ways.</p>`;
+        : 'Your well against theirs.'} Tap = rotate · drag ←/→ = move · drag ↓ = soft drop · flick ↑ = hard drop. Double sends 1 junk row, triple 2, a Tetris 4${window.HM_FAMILY ? '' : ' — 🔥 dares fly both ways'}.</p>`;
       const hud = el.querySelector('#thud'), box = el.querySelector('#tbox');
 
       // ---- canvas (same sizing approach as the other race-model games) ----

@@ -8,6 +8,8 @@
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const other = k => (k === 'h' ? 'g' : 'h');
+  const FAMILY = () => !!window.HM_FAMILY;
+  const storeKey = k => (FAMILY() ? 'fam-' + k : k);
   const clone = o => JSON.parse(JSON.stringify(o));
   const num = v => (Number.isFinite(+v) ? +v : 0);
 
@@ -24,7 +26,7 @@
   }
   theme();
   // v6: food play starts excluded on every phone; either player can turn it back on. Photos are never a setup exclusion.
-  const freshDraft = () => ({ nos: HMCards.defaultOff() });
+  const freshDraft = () => ({ nos: FAMILY() ? [] : HMCards.defaultOff(), quiet: FAMILY() });
   const setupTags = () => TAGS.filter(([k]) => !HMCards.hiddenTags().includes(k));
   let lastHolder = null, draft = freshDraft(), joinTimer = null, soloPeek = null;
   const joinCode = new URLSearchParams(location.search).get('join');
@@ -155,7 +157,7 @@
     },
     memo: {
       name: 'Memory Match', emoji: '🃏', desc: 'Find pairs — each pair earns a moment.',
-      init: g => { g.cards = shuffle(['💋', '🔥', '🍓', '🌙', '🫦', '🍷', '💋', '🔥', '🍓', '🌙', '🫦', '🍷']); g.taken = {}; g.open = []; g.score = { h: 0, g: 0 }; g.moment = null; },
+      init: g => { const faces = FAMILY() ? ['🎲', '🎯', '⚽', '🎨', '🎈', '🧩'] : ['💋', '🔥', '🍓', '🌙', '🫦', '🍷']; g.cards = shuffle([...faces, ...faces]); g.taken = {}; g.open = []; g.score = { h: 0, g: 0 }; g.moment = null; },
       move(g, from, m) {
         if (m.flipback) { if (g.open.length !== 2) return false; g.open = []; g.turn = other(from); return true; }
         const i = m.i | 0;
@@ -234,7 +236,7 @@
       mark: () => '🎲',
     },
     ship: {
-      name: 'Strip Battleship', emoji: '🚢', desc: 'Sink their fleet. Every sunk ship costs something.',
+      name: FAMILY() ? 'Battleship' : 'Strip Battleship', emoji: '🚢', desc: FAMILY() ? 'Sink their fleet before they sink yours.' : 'Sink their fleet. Every sunk ship costs something.',
       init(g) {
         const place = () => {
           const occ = new Set(), ships = [];
@@ -314,6 +316,7 @@
     const mod = window[key]; if (!mod) continue;
     for (const [id0, G] of Object.entries(mod)) {
       if ((RETIRED[key] || []).includes(id0)) continue;
+      if (FAMILY() && id0 === 'twist') continue;
       register((RENAME[key] || {})[id0] || id0, G, file);
     }
   }
@@ -372,12 +375,12 @@
     if (g.quiet || S.noStakes || !['h','g'].includes(who) || (tag && (S.lvl < 2 || nos().has(tag)))) return;
     g.bonus = { who, label, tag: tag || null };
   }
-  window.HM = { action: a => doAct(a), milestone, toast: (fam, payer) => toast(fam, payer), quiet: neutral, get clockOffset() { return skew; }, rnd, esc, other, fill, trig: (k, a) => trig(k, a), moment, nm: k => nm(k), get S() { return S; }, get me() { return me; }, get mode() { return mode; } };
+  window.HM = { action: a => doAct(a), milestone, toast: (fam, payer) => toast(fam, payer), quiet: neutral, get clockOffset() { return skew; }, rnd, esc, other, fill, trig: (k, a) => trig(k, a), moment, nm: k => nm(k), get S() { return S; }, get me() { return me; }, get mode() { return mode; }, get GAMES() { return GAMES; } };
 
   // ================= STATE =================
   const newPlayer = () => ({ name: '', ready: false, nos: [], wins: 0, points: 0, sex: null, mercy: 0 });
   function freshState() {
-    return { v: 1, phase: 'lobby', lvl: 0, cap: CROWN, heatPoints: 0, chooser: 'h', gameId: null, g: null, result: null, forfeit: null,
+    return { v: 1, phase: 'lobby', lvl: 0, cap: FAMILY() ? 0 : CROWN, heatPoints: 0, chooser: 'h', gameId: null, g: null, result: null, forfeit: null,
       players: { h: newPlayer(), g: newPlayer() }, timer: null, paused: false, pausedLeft: 0, stakes: null,
       noStakes: false, playlist: null, guestTok: null, played: 0, bags: {}, notice: '', cuddled: false, history: [], rules: [], ruleLog: [],
       pending: null, ruleOk: null, night: { on: 0 }, schema: HMCards.SCHEMA };
@@ -416,7 +419,7 @@
   function nightMeter() {
     const N = S.night, A = window.HM_NIGHT.acts, cur = N.cur || nightItem();
     const act = cur ? cur.act : Math.min(2, N.plan.filter(p => p).length - 1);
-    return `<div class="meter"><b>🌙 ${A[act].emoji} Act ${act + 1} · ${A[act].title}</b><b>${esc(nm('h'))} ${N.score.h}–${N.score.g} ${esc(nm('g'))}</b></div>`;
+    return `<div class="meter"><b>${FAMILY() ? '🎉' : '🌙'} ${A[act].emoji} Act ${act + 1} · ${A[act].title}</b><b>${esc(nm('h'))} ${N.score.h}–${N.score.g} ${esc(nm('g'))}</b></div>`;
   }
   function nightNext() { S.night.stage = 'next'; S.phase = 'interlude'; }
   function dealSudden() {
@@ -618,7 +621,7 @@
       S.notice = hat ? `🎩 Hat trick! ${nm(w)} won ${S.streak.n} in a row. ${added ? added + ' bonus choices from other heat levels.' : 'One random swap for the losing player.'}`
         : S.streak.n === 2 ? `🔥 ${nm(w)} has two wins in a row.` : '';
       if (hat && S.night?.on) S.night.hats = (S.night.hats || 0) + 1;
-      if (S.night?.on) S.notice += (S.notice ? ' ' : '') + `🌙 ${nm(w)} leads the night ${S.night.score[w]}–${S.night.score[L]}.`;
+      if (S.night?.on) S.notice += (S.notice ? ' ' : '') + `${FAMILY() ? '🎉' : '🌙'} ${nm(w)} leads the night ${S.night.score[w]}–${S.night.score[L]}.`;
       if (!S.night?.on && S.streak.n >= 2 && !S.players[L].mercy) { S.players[L].mercyNext = 1; S.notice += (S.notice ? ' ' : '') + `🛡️ ${nm(L)} earns a Mercy shield for next time.`; }
     }
     if (S.played % 3 === 0) {
@@ -673,9 +676,9 @@
         if (S.phase !== 'menu' || from !== S.chooser || (S.night && S.night.on)) return;
         const counts = window.HM_NIGHT.counts[a.val] || window.HM_NIGHT.counts.standard;
         S.night = { on: 1, counts, plan: buildNightPlan(counts), idx: 0, score: { h: 0, g: 0 }, stage: 'map', shuffles: 0,
-          cap: CROWN, sudden: 0, champion: 0, champ: null, recap: [], hats: 0, paid: 0, cur: null };
+          cap: S.noStakes ? 0 : CROWN, sudden: 0, champion: 0, champ: null, recap: [], hats: 0, paid: 0, cur: null };
         S.phase = 'interlude';
-        S.notice = '🌙 Game Night: every forfeit is paid in full — and the winner takes the crown.';
+        S.notice = FAMILY() ? '🎉 Family Game Night: every game counts — the highest score takes the crown.' : '🌙 Game Night: every forfeit is paid in full — and the winner takes the crown.';
         break;
       }
       case 'nightShuffle': {
@@ -709,7 +712,7 @@
           cap: N.cap, sudden: 0, champion: 0, champ: null, recap: [], hats: 0, paid: 0, cur: null };
         S.lvl = 0; S.forfeit = null; S.timer = null; S.streak = null; S.rules = []; S.wild = null; S.wildPose = null; S.cuddled = false;
         S.chooser = rnd(2) ? 'h' : 'g';
-        S.phase = 'interlude'; S.notice = 'A fresh night is dealt 🌙';
+        S.phase = 'interlude'; S.notice = FAMILY() ? 'A fresh night is dealt 🎉' : 'A fresh night is dealt 🌙';
         break;
       }
       case 'nightFree':
@@ -992,10 +995,10 @@
     return s;
   }
   function pushState() { if (bus && bus.isHost) bus.send('state', { s: viewForGuest(), now: Date.now() }); }
-  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function save(k, v) { try { localStorage.setItem(storeKey(k), JSON.stringify(v)); } catch (e) {} }
   function load(k) {
     try {
-      const s = JSON.parse(localStorage.getItem(k));
+      const s = JSON.parse(localStorage.getItem(storeKey(k)));
       if (s?.players) migrateSave(s);
       if (s?.players) {
         s.cap = s.noStakes ? 0 : CROWN;
@@ -1072,7 +1075,7 @@
   // ================= RENDER =================
   const inGame = () => S && ['menu', 'rules', 'play', 'result', 'forfeit', 'stakes', 'dice', 'interlude'].includes(S.phase);
   function shell(inner, cls) {
-    document.body.dataset.heat = S && !['lobby', 'setup'].includes(S.phase) ? LEVELS[S.lvl].hue : 'mild';
+    document.body.dataset.heat = S && !FAMILY() && !['lobby', 'setup'].includes(S.phase) ? LEVELS[S.lvl].hue : 'mild';
     const rules = inGame() ? `<div class="rules" id="activeRules">${ruleBadges()}</div>` : '';
     const night = S && S.night && S.night.on && inGame();
     const top = inGame() ? (night ? nightMeter()
@@ -1100,7 +1103,7 @@
       ${night && S.phase === 'play' && S.lvl < S.night.cap ? `<button class="btn ghost" data-a="nightHeat">Vote for ${esc(LEVELS[Math.min(S.night.cap, S.lvl + 1)].name)} stakes</button>` : ''}
       ${S.lvl > 0 || S.forfeit?.lv > S.lvl || S.forfeit?.request || S.rules?.length ? `<button class="btn ghost" data-a="cool">Lower the stakes</button>` : ''}
       ${S.phase === 'play' && !night ? '<button class="btn ghost" data-a="backplay">End match and return to games</button>' : ''}
-      <button class="btn ghost" data-a="cuddle">End with a cuddle</button>
+      <button class="btn ghost" data-a="cuddle">${FAMILY() ? 'End for today' : 'End with a cuddle'}</button>
       ${night ? '<button class="btn ghost" data-a="nightQuit">Abandon the night · no crown</button>' : ''}</div></div>`;
   }
   let rt = null;
@@ -1129,8 +1132,20 @@
       <button class="btn" data-local="holder" data-who="${who}">I’m ${esc(nm(who))} — show me</button></div>`);
   }
   function landing() {
-    document.body.dataset.heat = 'flirty';
+    document.body.dataset.heat = FAMILY() ? 'mild' : 'flirty';
     const rd = !joinCode && load('hm-state'), rs = !joinCode && load('hm-solo');
+    if (FAMILY()) {
+      $app.innerHTML = `<main class="center landing arcade-landing"><div class="marquee-art" aria-hidden="true"><div class="marquee-grid"></div><i></i><i></i></div><h1>Family Game Night</h1>
+        <p class="tag">${Object.keys(GAMES).length} two-player games for everyone.</p>
+        ${joinCode ? `<p class="invite">You’re invited to play.</p>` : ''}
+        ${joinCode ? `<button class="btn" data-local="join">Join the game</button>`
+          : `<button class="btn" data-local="host">Start · two phones</button><button class="btn ghost" data-local="solo">Play on one phone</button>
+            ${rd && rd.phase !== 'lobby' ? `<button class="btn link" data-local="resumeDuo">Resume our two-phone game</button>` : ''}
+            ${rs ? `<button class="btn link" data-local="resumeSolo">Resume our one-phone game</button>` : ''}`}
+        ${joinCode ? '' : (rd || rs ? '<button class="btn link" data-local="clear_saves">Clear saved family games</button>' : '')}
+        <p class="fine">All ages. No accounts. Nothing is stored online.</p></main>`;
+      return;
+    }
     $app.innerHTML = `<main class="center landing arcade-landing"><div class="marquee-art" aria-hidden="true"><div class="marquee-grid"></div><i></i><i></i></div><h1>Hot Moves</h1>
       <p class="tag">${Object.keys(GAMES).length} two-player games with optional forfeits.</p>
       ${joinCode ? `<p class="invite">You’ve been challenged 😏</p>` : ''}
@@ -1145,13 +1160,17 @@
   function lobby() {
     if (!bus || !bus.isHost) return shell(`<div class="center"><div class="spin"></div><h2>Joining…</h2><p class="muted" id="netmsg">${netText()}</p>
       <div class="${joinTimer === 'late' ? '' : 'hide'}"><p class="muted">Taking a while? Some Wi-Fi blocks phone-to-phone play.</p><button class="btn ghost" data-local="solo2">Play on one phone instead</button></div></div>`);
-    shell(`<div class="center"><h2>Challenge your partner</h2><p class="muted">Send the link and keep this screen open.</p>
-      <button class="btn" data-local="share">Share link 💌</button><button class="btn ghost" data-local="copy">Copy link</button>
+    shell(`<div class="center"><h2>${FAMILY() ? 'Invite the other player' : 'Challenge your partner'}</h2><p class="muted">Send the link and keep this screen open.</p>
+      <button class="btn" data-local="share">Share link ${FAMILY() ? '🔗' : '💌'}</button><button class="btn ghost" data-local="copy">Copy link</button>
       <p class="muted" id="netmsg">${netText()}</p></div>`);
   }
   function setup() {
     const P = S.players[me];
-    if (P.ready) return shell(`<div class="center"><div class="big">✅</div><h2>You’re ready</h2><p class="muted">Waiting for ${esc(S.players[other(me)].name || 'your partner')}…</p></div>`);
+    if (P.ready) return shell(`<div class="center"><div class="big">✅</div><h2>You’re ready</h2><p class="muted">Waiting for ${esc(S.players[other(me)].name || (FAMILY() ? 'the other player' : 'your partner'))}…</p></div>`);
+    if (FAMILY()) return shell(`<div class="form"><h2>Who’s playing?</h2><p class="muted">Only this phone shows it.</p>
+      <label class="lbl" for="nm">Your name</label><input id="nm" maxlength="20" autocomplete="off" autocapitalize="words" value="${esc(draft.name || '')}" placeholder="Your name">
+      <p class="fine">Family Game Night is all ages — games only, no forfeits or dares. Play pass-and-play on one phone, or invite a second phone with the link.</p>
+      <button class="btn" data-local="ready">I’m ready</button></div>`);
     shell(`<div class="form"><h2>Your private setup</h2><p class="muted">Only you see this.</p>
       <p class="lbl">Who’s playing on this phone?</p>
       <div class="seg"><button class="chip ${draft.name === 'Ruan' && draft.sex === 'm' ? 'sel' : ''}" data-local="who" data-n="Ruan" data-s="m">♂ Ruan</button><button class="chip ${draft.name === 'Anna' && draft.sex === 'f' ? 'sel' : ''}" data-local="who" data-n="Anna" data-s="f">♀ Anna</button></div>
@@ -1175,7 +1194,7 @@
     shell(`<div class="center night-menu">
       ${S.wild ? `<div class="card wild"><p class="kicker">Wild card</p>${esc(S.wild)}${Number.isInteger(S.wildPose) && window.PoseCards ? PoseCards.render(S.wildPose) : ''}</div>` : ''}${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
       <h2>${mine ? `${esc(nm(S.chooser))}, pick a game` : `${esc(nm(S.chooser))} is picking a game…`}</h2>
-      ${mine ? `<section class="night-path night-launch"><div><h3>🌙 Game Night</h3><p>${S.noStakes ? 'A three-act evening of games with a champion crowned at the end.' : 'A three-act evening: every forfeit is paid in full, and one champion is crowned at the end.'}</p></div>
+      ${mine ? `<section class="night-path night-launch"><div><h3>${FAMILY() ? '🎉 Family Game Night' : '🌙 Game Night'}</h3><p>${S.noStakes ? 'A three-act evening of games with a champion crowned at the end.' : 'A three-act evening: every forfeit is paid in full, and one champion is crowned at the end.'}</p></div>
         <div class="seg">
           <button class="chip hot" data-a="nightStart" data-val="quick">Quick · 4 games</button>
           <button class="chip hot" data-a="nightStart" data-val="standard">Standard · 6 games</button>
@@ -1215,7 +1234,7 @@
     if (N.stage === 'map') {
       const games = Object.fromEntries(N.plan.map(p => [p.id, { name: GAMES[p.id].name, emoji: GAMES[p.id].emoji }]));
       return shell(`<div class="center night-intro">${HM_NIGHT.map(N.plan, games, N.shuffles)}
-        <p class="fine">${HM_NIGHT.rules}${N.cap >= CROWN ? ' · the last game is offered at 🔞 XXX automatically.' : ''}</p></div>`, 'pop');
+        <p class="fine">${HM_NIGHT.rules}${!FAMILY() && N.cap >= CROWN ? ' · the last game is offered at 🔞 XXX automatically.' : ''}</p></div>`, 'pop');
     }
     const item = N.plan[N.idx];
     if (!item) return shell('…');
@@ -1224,7 +1243,7 @@
       ${S.notice ? `<p class="notice">${esc(S.notice)}</p>` : ''}
       ${HM_NIGHT.intro({ act: item.act, actChanged: changed && !item.sudden, sudden: !!item.sudden,
         gameEmoji: GAMES[item.id].emoji, gameName: esc(GAMES[item.id].name), num: N.idx + 1, total: N.plan.length })}
-      <p class="fine">${esc(nm('h'))} ${N.score.h}–${N.score.g} ${esc(nm('g'))} · softer versions stay one tap away</p></div>`, 'pop');
+      <p class="fine">${esc(nm('h'))} ${N.score.h}–${N.score.g} ${esc(nm('g'))}${FAMILY() ? ' · every game counts toward the crown' : ' · softer versions stay one tap away'}</p></div>`, 'pop');
   }
   function nightFinal() {
     const N = S.night;
@@ -1414,7 +1433,7 @@
     const champ = h === g ? 'It’s a tie — everybody wins tonight.' : `${esc(nm(h > g ? 'h' : 'g'))} is tonight’s champion 🏆`;
     shell(`<div class="center"><p class="kicker">${S.cuddled ? 'Winding down' : 'Final score'}</p><div class="big">${S.cuddled ? '💛' : '🏆'}</div>
       <h1>${esc(nm('h'))} ${h} – ${g} ${esc(nm('g'))}</h1><p class="muted">${champ}</p>
-      ${S.cuddled ? `<div class="card">${esc(DECK.cuddle)}</div>` : `<div class="card"><p class="kicker">Champion’s prize</p>${esc(h === g ? 'You each get to ask for one thing — anything on tonight’s menu.' : `${nm(h > g ? 'g' : 'h')} grants ${nm(h > g ? 'h' : 'g')} one wish for the rest of the night.`)}</div>`}
+      ${S.cuddled ? `<div class="card">${esc(DECK.cuddle)}</div>` : FAMILY() ? `<div class="card"><p class="kicker">Champion</p>${esc(h === g ? 'A tie — everyone wins. Pick the next game together.' : `${nm(h > g ? 'h' : 'g')} takes the bragging rights — and picks the next game.`)}</div>` : `<div class="card"><p class="kicker">Champion’s prize</p>${esc(h === g ? 'You each get to ask for one thing — anything on tonight’s menu.' : `${nm(h > g ? 'g' : 'h')} grants ${nm(h > g ? 'h' : 'g')} one wish for the rest of the night.`)}</div>`}
       <button class="btn ghost" data-a="menu">Back to the games</button><p class="fine">Nothing is stored online.</p></div>`, 'pop');
   }
   function timerHtml(c) {
@@ -1495,7 +1514,7 @@
       return;
     }
     if (bus.isHost) { if (t === 'act' && d) act('g', d); return; }
-    if (t === 'welcome' && d && d.tok) localStorage.setItem('hm-tok-' + joinCode, d.tok);
+    if (t === 'welcome' && d && d.tok) localStorage.setItem(storeKey('hm-tok-' + joinCode), d.tok);
     if (t === 'state' && d && d.s) { S = cleanState(d.s); skew = (+d.now || Date.now()) - Date.now(); clearTimeout(joinTimer); joinTimer = null; document.body.classList.remove('offline'); render(); }
   }
   async function startDuo(asHost, resume) {
@@ -1503,13 +1522,13 @@
     catch (_) { flash('Could not connect to the invite service. Try again or play on one phone.'); return; }
     mode = 'duo'; me = asHost ? 'h' : 'g';
     if (asHost) {
-      if (!resume) { localStorage.removeItem('hm-state'); localStorage.removeItem('hm-code'); }
+      if (!resume) { localStorage.removeItem(storeKey('hm-state')); localStorage.removeItem(storeKey('hm-code')); }
       S = (resume && load('hm-state')) || freshState();
     } else {
       S = { phase: 'lobby', v: 0 };
       joinTimer = setTimeout(() => { joinTimer = 'late'; if (S && S.phase === 'lobby') render(); }, 15000);
     }
-    bus = createBus({ onMessage, onStatus, onHello, getHello: () => ({ tok: localStorage.getItem('hm-tok-' + joinCode) || '' }), joinCode: asHost ? null : joinCode });
+    bus = createBus({ onMessage, onStatus, onHello, getHello: () => ({ tok: localStorage.getItem(storeKey('hm-tok-' + joinCode)) || '' }), joinCode: asHost ? null : joinCode });
     render();
   }
 
@@ -1568,13 +1587,13 @@
       case 'quiet': draft.quiet = !draft.quiet; return render();
       case 'clear_saves':
         if (!confirm('Clear saved Hot Moves nights on this device?')) return;
-        Object.keys(localStorage).filter(k => k.startsWith('hm-')).forEach(k => localStorage.removeItem(k)); return render();
+        Object.keys(localStorage).filter(k => k.startsWith(FAMILY() ? 'fam-' : 'hm-')).forEach(k => localStorage.removeItem(k)); return render();
       case 'host': return startDuo(true, false);
       case 'resumeDuo': return startDuo(true, true);
       case 'join': return startDuo(false);
       case 'solo': case 'solo2':
         if (bus) { bus.close(); bus = null; }
-        mode = 'solo'; S = freshState(); S.phase = 'setup'; lastHolder = null; localStorage.removeItem('hm-solo');
+        mode = 'solo'; S = freshState(); S.phase = 'setup'; lastHolder = null; localStorage.removeItem(storeKey('hm-solo'));
         if (L === 'solo2') history.replaceState(null, '', location.pathname);
         return render();
       case 'resumeSolo': mode = 'solo'; S = load('hm-solo'); lastHolder = null; return render();
@@ -1588,7 +1607,7 @@
       case 'ready': {
         const el = document.getElementById('nm'); const name = (el.value || '').trim();
         if (!name) { el.focus(); flash('Add your name first'); return; }
-        doAct({ a: 'setup', name, sex: draft.sex, nos: draft.nos, quiet: draft.quiet, as: me }); draft = freshDraft(); return;
+        doAct({ a: 'setup', name, sex: draft.sex, nos: draft.nos, quiet: FAMILY() || draft.quiet, as: me }); draft = freshDraft(); return;
       }
     }
   }

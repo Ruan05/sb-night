@@ -106,7 +106,7 @@
     return total;
   }
   const bowling = {
-    name: 'Velvet Lanes', emoji: '🎳', desc: 'Slide Line onto the pocket just off centre, add Power for carry. Strike, spare and gutter scoring over frames.',
+    name: window.HM_FAMILY ? 'Tenpin Lanes' : 'Velvet Lanes', emoji: '🎳', desc: 'Slide Line onto the pocket just off centre, add Power for carry. Strike, spare and gutter scoring over frames.',
     category: 'skill', formats: true,
     init(g) { g.b = { h: newBowler(), g: newBowler() }; g.count = g.format === 'quick' ? 3 : g.format === 'challenge' ? 10 : 5; g.roll = null; },
     readMove,

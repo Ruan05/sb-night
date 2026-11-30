@@ -81,8 +81,8 @@
       const { esc, nm, other, trig, moment } = H();
       const lf = life(), host = X.isHost || X.solo;
       const ui = mkCanvas(el, SR / SC, X.solo
-        ? 'Bottom half: 🔴 · top half: 🟡. Swipe in your half, or tap toward an edge, to turn. Hit a wall, yourself or your partner and you lose the round.'
-        : 'Swipe, or tap near an edge, to turn. Eat 💗 to grow. Crash into a wall, yourself or your partner and you lose the round. Best of 3.');
+        ? (window.HM_FAMILY ? 'Bottom half: 🔴 · top half: 🟡. Swipe in your half, or tap toward an edge, to turn. Hit a wall, yourself or the other snake and you lose the round.' : 'Bottom half: 🔴 · top half: 🟡. Swipe in your half, or tap toward an edge, to turn. Hit a wall, yourself or your partner and you lose the round.')
+        : (window.HM_FAMILY ? 'Swipe, or tap near an edge, to turn. Eat 💗 to grow. Crash into a wall, yourself or the other snake and you lose the round. Best of 3.' : 'Swipe, or tap near an edge, to turn. Eat 💗 to grow. Crash into a wall, yourself or your partner and you lose the round. Best of 3.'));
       const { c, ctx, W, hud } = ui, Hh = ui.H, cw = W / SC, ch = Hh / SR;
       const rand = mulberry(X.g.seed);
       const mk = k => (k === 'h' ? { b: [5 + 29 * SC, 5 + 30 * SC, 5 + 31 * SC], d: 0, q: [], grow: 0 } : { b: [18 + 6 * SC, 18 + 5 * SC, 18 + 4 * SC], d: 2, q: [], grow: 0 });
@@ -276,7 +276,7 @@
       const lf = life(), host = X.isHost || X.solo, DUR = X.solo ? 45000 : 90000;
       const ui = mkCanvas(el, 1.18, X.solo
         ? `Take turns: ${nm('h')} plays 45 s, then ${nm('g')} plays 45 s on the same board. Swipe to slide tiles.`
-        : 'Swipe to slide and merge tiles. Your partner plays the same seed. Highest score after 90 s wins. No moves left = locked out.');
+        : (window.HM_FAMILY ? 'Swipe to slide and merge tiles. The other player plays the same seed. Highest score after 90 s wins. No moves left = locked out.' : 'Swipe to slide and merge tiles. Your partner plays the same seed. Highest score after 90 s wins. No moves left = locked out.'));
       const { c, ctx, W, hud } = ui, Hh = ui.H;
       const mkP = () => { const r = mulberry(X.g.seed), b = Array(16).fill(0); spawnTile(b, r); spawnTile(b, r); return { b, r, sc: 0, mx: 2, lock: false, ann: {}, done: false, pop: {}, mg: {} }; };
       const P = { h: mkP(), g: mkP() };
@@ -392,7 +392,7 @@
       const lf = life(), host = X.isHost || X.solo, DUR = 60000;
       const ui = mkCanvas(el, X.solo ? 1.45 : 1.35, X.solo
         ? `Left half: ${nm('h')} 🔴 · right half: ${nm('g')} 🟡. Tap your half to drop. Perfect drops in a row grow the block back.`
-        : 'Tap anywhere to drop the block. Only the overlap stays. Your partner stacks the same blocks on the right. 60 s, tallest wins.');
+        : (window.HM_FAMILY ? 'Tap anywhere to drop the block. Only the overlap stays. The other player stacks the same blocks on the right. 60 s, tallest wins.' : 'Tap anywhere to drop the block. Only the overlap stays. Your partner stacks the same blocks on the right. 60 s, tallest wins.'));
       const { c, ctx, W, hud } = ui, Hh = ui.H, vw = W / 2, bh = Math.max(14, Math.min(24, Hh / 16));
       const seq = (() => { const r = mulberry(X.g.seed), a = []; for (let i = 0; i < 400; i++) a.push(r() < 0.5 ? 0 : 1); return a; })();
       const mkP = () => ({ bl: [{ x: (1 - BASE_W) / 2, w: BASE_W }], mx: 0, md: 1, dead: false, streak: 0, cam: 0, deb: [], fl: 0, done: false });

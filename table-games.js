@@ -70,7 +70,7 @@
   }
   const makeBall = hole => ({ x: hole.start[0], y: hole.start[1], strokes: 0, done: false, path: [] });
   const golf = {
-    name: 'After Dark Mini Golf', emoji: '⛳', desc: 'Read the green yourself: aim, judge power, bank off edges, dodge sand and the wall.', simul: true,
+    name: window.HM_FAMILY ? 'Mini Golf' : 'After Dark Mini Golf', emoji: '⛳', desc: 'Read the green yourself: aim, judge power, bank off edges, dodge sand and the wall.', simul: true,
     init(g) {
       g.offset = H().rnd(holes.length); g.hole = 0; g.limit = counts(g.format, 1, 3, 4);
       g.cards = { h: [], g: [] }; this.reset(g);
@@ -131,7 +131,7 @@
   const stances = { shove: ['Shove', 'beats Feint'], brace: ['Brace', 'beats Shove'], feint: ['Feint', 'beats Brace'] };
   const beats = { shove: 'feint', brace: 'shove', feint: 'brace' };
   const ring = {
-    name: 'Ring Out', emoji: '🤼', desc: 'Secretly shove, brace or feint. Outread your partner and push them over the rope.',
+    name: 'Ring Out', emoji: '🤼', desc: window.HM_FAMILY ? 'Secretly shove, brace or feint. Outread the other player and push them over the rope.' : 'Secretly shove, brace or feint. Outread your partner and push them over the rope.',
     simul: true,
     init(g) { g.picks = { h: null, g: null }; g.edge = 0; g.round = 0; g.last = null; },
     secretTurn: g => g.picks.h == null ? 'h' : 'g',
@@ -155,7 +155,7 @@
         <div class="ring-strip" role="meter" aria-label="Ring position" aria-valuemin="${-limit}" aria-valuemax="${limit}" aria-valuenow="${clamp(g.edge, -limit, limit)}">
           ${dot('ring-fighter dart-h', pos - 4, 50)}${dot('ring-fighter dart-g', pos + 4, 50)}
         </div><p>Round ${g.round}/${counts(g.format, 5, 9, 12)}${g.last ? ` · ${stances[g.last.h][0]} vs ${stances[g.last.g][0]}` : ''}</p>
-        ${mine && !g.picks[me] ? `<div class="seg">${Object.entries(stances).map(([k, [label, hint]]) => `<button class="chip" data-a="mv" data-k="${k}">${label} <small>${hint}</small></button>`).join('')}</div>` : mine ? '<p>Move locked. Waiting for your partner.</p>' : ''}`;
+        ${mine && !g.picks[me] ? `<div class="seg">${Object.entries(stances).map(([k, [label, hint]]) => `<button class="chip" data-a="mv" data-k="${k}">${label} <small>${hint}</small></button>`).join('')}</div>` : mine ? `<p>Move locked. Waiting for ${window.HM_FAMILY ? 'the other player' : 'your partner'}.</p>` : ''}`;
     },
     mark: () => '🤼',
   };

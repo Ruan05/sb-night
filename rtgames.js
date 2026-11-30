@@ -75,7 +75,7 @@
   }
 
   const ludo = {
-    name: 'Ludo XXX', emoji: '🎯', desc: 'Race 2 tokens home. 🔥 squares & captures get spicy.',
+    name: window.HM_FAMILY ? 'Ludo' : 'Ludo XXX', emoji: '🎯', desc: window.HM_FAMILY ? 'Race 2 tokens home. 🔥 squares glow, captures send them back.' : 'Race 2 tokens home. 🔥 squares & captures get spicy.',
     init(g) { g.tok = { h: [-1, -1], g: [-1, -1] }; g.roll = null; g.rolled = false; g.fails = { h: 0, g: 0 }; g.event = null; g.msg = ''; },
     move(g, from, m) {
       const { rnd, nm, other, trig, moment } = H();
@@ -443,7 +443,7 @@
       const { esc, nm, trig, moment, other } = H();
       const challenge = X.g.format === 'challenge';
       const FL_TIME = X.g.format === 'quick' ? 35 : challenge ? 90 : 75;
-      el.innerHTML = `<div class="rthud" id="fhud"></div><div class="rtbox" id="fbox"></div><p class="muted small">${X.solo ? `Hold the left half for ${esc(nm('h'))}, the right half for ${esc(nm('g'))}.` : 'Hold anywhere to fly.'} 🥚 +2 clones · ⇧ big · ⇩ tiny · 🛡 shield · 👻 ghost · ⇅ anti-grav · 🔥 dares your partner. Score = distance + 50/clone + 10/pod.</p>`;
+      el.innerHTML = `<div class="rthud" id="fhud"></div><div class="rtbox" id="fbox"></div><p class="muted small">${X.solo ? `Hold the left half for ${esc(nm('h'))}, the right half for ${esc(nm('g'))}.` : 'Hold anywhere to fly.'} 🥚 +2 clones · ⇧ big · ⇩ tiny · 🛡 shield · 👻 ghost · ⇅ anti-grav · ${window.HM_FAMILY ? '🔥 heat orbs flash your streaks. Score' : '🔥 dares your partner. Score'} = distance + 50/clone + 10/pod.</p>`;
       const hud = el.querySelector('#fhud');
       const { c, ctx, fit } = makeCanvas(el.querySelector('#fbox'), 1.25, window.innerHeight - 230);
       c.style.touchAction = 'none';

@@ -262,7 +262,7 @@
   }
   const bowl = {
     name: 'Ten-Pin Duel', emoji: '🎳',
-    desc: 'Swipe up the lane to roll. Curve the swipe for spin. Strikes get spicy.',
+    desc: window.HM_FAMILY ? 'Swipe up the lane to roll. Curve the swipe for spin. Strikes score big.' : 'Swipe up the lane to roll. Curve the swipe for spin. Strikes get spicy.',
     init(g) {
       g.limit = fmt(g, 3, 5, 5);
       g.frames = { h: [], g: [] };
@@ -569,7 +569,7 @@
   }
   const gaunt = {
     name: 'Gauntlet Rush', emoji: '⚡',
-    desc: 'Micro-duel gauntlet — set a score, watch them try to beat it. Losers heat up.',
+    desc: window.HM_FAMILY ? 'Micro-duel gauntlet — set a score, watch them try to beat it.' : 'Micro-duel gauntlet — set a score, watch them try to beat it. Losers heat up.',
     init(g) {
       g.totR = fmt(g, 5, 7, 7);
       g.need = fmt(g, 3, 4, 4);
@@ -683,7 +683,7 @@
         const cls = r ? (r.w === 'h' ? 'dh' : 'dg') : i === g.round && !g.winner ? 'cur' : '';
         return `<span class="hmd-dot ${cls}"></span>`;
       }).join('');
-      const heatRow = `<div class="hmd-heat">${players.map(k => `<span>${esc(nm(k))} ${'🔥'.repeat(Math.min(g.heat[k], 5)) || '·'}</span>`).join('')}</div>`;
+      const heatRow = window.HM_FAMILY ? '' : `<div class="hmd-heat">${players.map(k => `<span>${esc(nm(k))} ${'🔥'.repeat(Math.min(g.heat[k], 5)) || '·'}</span>`).join('')}</div>`;
       const acting = mine && !g.winner && A && !A.closed;
       let challenge = '';
       if (acting) {
@@ -734,7 +734,7 @@
       return `${CSS}
         ${g.event ? `<p class="notice big2">${esc(g.event)}</p>` : ''}
         <div class="hmd-dotrow">${dots}</div>${heatRow}
-        ${g.dare && !g.winner ? `<p class="hmd-sub">😈 ${esc(nm(g.dare))}'s next dare gets spicier.</p>` : ''}
+        ${window.HM_FAMILY ? '' : (g.dare && !g.winner ? `<p class="hmd-sub">😈 ${esc(nm(g.dare))}'s next dare gets spicier.</p>` : '')}
         ${acting ? `<p class="hmd-sub">${status}</p>${challenge}` : status}`;
     },
     mark: () => '⚡',

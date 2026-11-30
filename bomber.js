@@ -106,7 +106,7 @@
   const cellOf = p => clamp(Math.round(p.y), 0, BH - 1) * BW + clamp(Math.round(p.x), 0, BW - 1);
 
   const bombGame = {
-    name: 'Bomber Blitz', emoji: '💣', desc: 'Corner-to-corner blast duel: crack bricks, grab power-ups, last bomber standing. 🔥 crates dare.',
+    name: 'Bomber Blitz', emoji: '💣', desc: window.HM_FAMILY ? 'Corner-to-corner blast duel: crack bricks, grab power-ups, last bomber standing.' : 'Corner-to-corner blast duel: crack bricks, grab power-ups, last bomber standing. 🔥 crates dare.',
     rt: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
@@ -324,7 +324,7 @@
         if (kind === 'r') { p.rng = Math.min(8, p.rng + 1); evQ.push(`💣 ${nm(k)}: +1 blast range!`); }
         else if (kind === 'n') { p.nb = Math.min(8, p.nb + 1); evQ.push(`💣 ${nm(k)}: +1 bomb!`); }
         else if (kind === 's') { p.spd = Math.min(6.5, p.spd + 1.1); evQ.push(`👟 ${nm(k)} is speedier!`); }
-        else evQ.push('🔥 ' + H().moment(other(k)));
+        else evQ.push('🔥 ' + (H().moment(other(k)) || (window.HM_FAMILY ? 'Bonus crate!' : '')));
       }
       function stepP(k) {
         const p = St.p[k];
@@ -497,7 +497,7 @@
           ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, w, barY);
           ctx.fillStyle = '#fff'; ctx.font = 'bold 46px -apple-system'; ctx.textAlign = 'center';
           ctx.fillText(Math.ceil(st.cd / 60), w / 2, barY / 2);
-          ctx.font = '14px -apple-system'; ctx.fillText('Walk now — 💣 arms in a moment · blast bricks · 🔥 crates dare your partner', w / 2, barY / 2 + 26);
+          ctx.font = '14px -apple-system'; ctx.fillText(window.HM_FAMILY ? 'Walk now — 💣 arms in a moment · blast bricks · grab the 🔥 crates' : 'Walk now — 💣 arms in a moment · blast bricks · 🔥 crates dare your partner', w / 2, barY / 2 + 26);
         }
         // HUD + message (throttled)
         if (!(drawN++ % 6)) {
@@ -506,7 +506,7 @@
           let bn = 0; for (let i = 0; i < BW * BH; i++) if (st.grid[i] === 2) bn++;
           const hs = `<span class="on">🔴 ${esc(nm('h'))} ${hearts(st.p.h.lives)}</span><span>⏱ ${tl}s · 🧱 ${bn} · 💥 ${st.booms}</span><span class="on">${hearts(st.p.g.lives)} ${esc(nm('g'))} 🟡</span>`;
           if (hs !== hudStr) { hudStr = hs; hud.innerHTML = hs; }
-          const m = `${nm('h')} (${Math.round(st.p.h.x)},${Math.round(st.p.h.y)}) · ${nm('g')} (${Math.round(st.p.g.x)},${Math.round(st.p.g.y)}) · 💣${st.bombs.length} · ${X.solo ? `left pad = ${nm('h')}, right pad = ${nm('g')} · ` : ''}hold to run, tap 💣 to blast · 🔥 pickups dare`;
+          const m = `${nm('h')} (${Math.round(st.p.h.x)},${Math.round(st.p.h.y)}) · ${nm('g')} (${Math.round(st.p.g.x)},${Math.round(st.p.g.y)}) · 💣${st.bombs.length} · ${X.solo ? `left pad = ${nm('h')}, right pad = ${nm('g')} · ` : ''}hold to run, tap 💣 to blast${window.HM_FAMILY ? '' : ' · 🔥 pickups dare'}`;
           if (m !== msgStr) { msgStr = m; msgEl.textContent = m; }
         }
       }

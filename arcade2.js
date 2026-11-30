@@ -145,7 +145,7 @@
   const CARCOL = ['#d94f3d', '#3f6fb5', '#3fae6a', '#f0f0f2', '#9b59b6'];
   const hopRush = {
     name: 'Hop Rush', emoji: '🐔', rt: true,
-    desc: 'Crossy-style dash: hop through traffic, ride the logs, beat the express. Every 5 🪙 buys your partner a dare.',
+    desc: window.HM_FAMILY ? 'Crossy-style dash: hop through traffic, ride the logs, beat the express. Coins add bonus points.' : 'Crossy-style dash: hop through traffic, ride the logs, beat the express. Every 5 🪙 buys your partner a dare.',
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { nm } = H();
@@ -153,7 +153,7 @@
       const bank = (p, rows) => { let r = p.row; while (r > 0 && rows[r] && rows[r].t === 'river') r--; p.row = r; p.prow = r; p.x = clamp(p.x, 0, COLS - 1); p.px = p.x; };
       return race(el, X, {
         dur: raceDuration(X.g.format), aspect: 1.15, soloAspect: 1.5, crashCost: 60,
-        help: 'Tap or swipe ↑ to hop forward, ←/→ thirds or swipes to sidestep, swipe ↓ to hop back. Ride logs across the river, mind the ⚠️ tracks. Every 5 coins dares your partner.',
+        help: window.HM_FAMILY ? 'Tap or swipe ↑ to hop forward, ←/→ thirds or swipes to sidestep, swipe ↓ to hop back. Ride logs across the river, mind the ⚠️ tracks. Coins add bonus points.' : 'Tap or swipe ↑ to hop forward, ←/→ thirds or swipes to sidestep, swipe ↓ to hop back. Ride logs across the river, mind the ⚠️ tracks. Every 5 coins dares your partner.',
         soloHelp: 'Each half is its own chicken: tap thirds / swipe to steer. 🟡 top, 🔴 bottom.',
         world(rand) {
           const rows = [];
@@ -209,7 +209,7 @@
           if (row.t === 'grass' && row.coin >= 0 && Math.abs(p.x - row.coin) < 0.55) {
             row.coin = -1; p.coins++; p.score = Math.max(0, p.best * 10 + p.coins * 25);
             pop(p, '🪙 +25', '#ffd23f');
-            if (p.coins % 5 === 0) X.event(`🪙 ${nm(k)} banked ${p.coins} coins — coins buy dares! ${H().moment(H().other(k), 10)}`);
+            if (p.coins % 5 === 0) X.event(window.HM_FAMILY ? `🪙 ${nm(k)} banked ${p.coins} coins!` : `🪙 ${nm(k)} banked ${p.coins} coins — coins buy dares! ${H().moment(H().other(k), 10)}`);
           }
           if (p.row > p.best) p.best = p.row;
           p.score = Math.max(0, p.best * 10 + p.coins * 25);
@@ -463,7 +463,7 @@
   // 3 straight bricks dares you. Ghost = the partner's last shot arc, drawn faintly.
   const hoopsShow = {
     name: 'Hoops Showdown', emoji: '🏀', rt: true,
-    desc: 'Flick to shoot at a drifting, shrinking hoop. Swish +3 · rim +2 · 3 swishes dares them, 3 bricks dares you.',
+    desc: window.HM_FAMILY ? 'Flick to shoot at a drifting, shrinking hoop. Swish +3 · rim +2 · chase the streaks.' : 'Flick to shoot at a drifting, shrinking hoop. Swish +3 · rim +2 · 3 swishes dares them, 3 bricks dares you.',
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { nm, other } = H();
@@ -472,7 +472,7 @@
       return race(el, X, {
         dur: X.g.format === 'quick' ? 30 : X.g.format === 'challenge' ? 60 : 45,
         aspect: 1.1, soloAspect: 1.5, crashCost: 0,
-        help: 'Flick up anywhere to launch the ball — the hoop drifts and shrinks as you score. SWISH (no rim) +3, rim-in +2. Three swishes dares your partner; three bricks dares you.',
+        help: window.HM_FAMILY ? 'Flick up anywhere to launch the ball — the hoop drifts and shrinks as you score. SWISH (no rim) +3, rim-in +2.' : 'Flick up anywhere to launch the ball — the hoop drifts and shrinks as you score. SWISH (no rim) +3, rim-in +2. Three swishes dares your partner; three bricks dares you.',
         soloHelp: 'Each half has its own ball and hoop: flick upward inside your half. 🟡 top, 🔴 bottom.',
         world(rand, w, vh) {
           return { ph: rand() * 6.28, sp: 0.013 + rand() * 0.008 + (challenge ? 0.008 : 0), amp: 0.12 + rand() * 0.07, rimY: Math.round(vh * 0.26), w, vh };
@@ -587,14 +587,14 @@
   const juiceCol = { apple: '#e74c3c', orange: '#f39c12', melon: '#2ecc71', peach: '#ffb072', cherry: '#e74c8c', bomb: '#555' };
   const fruitFrenzy = {
     name: 'Fruit Frenzy', emoji: '🍉', rt: true,
-    desc: 'Slice the dojo volley — 🍑 and 🍒 are naughty and dare your partner, bombs sting. Combos double up.',
+    desc: window.HM_FAMILY ? 'Slice the dojo volley — peach and cherry score extra, bombs sting. Combos double up.' : 'Slice the dojo volley — 🍑 and 🍒 are naughty and dare your partner, bombs sting. Combos double up.',
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { nm } = H();
       const challenge = X.g.format === 'challenge';
       return race(el, X, {
         dur: raceDuration(X.g.format), aspect: 1.2, soloAspect: 1.5, crashCost: 15,
-        help: 'Swipe through fruit to slice them — 3+ in one swipe is a combo (×2). Peach and cherry send your partner a dare. Don’t slice the bombs!',
+        help: window.HM_FAMILY ? 'Swipe through fruit to slice them — 3+ in one swipe is a combo (×2). Peach and cherry score extra. Don’t slice the bombs!' : 'Swipe through fruit to slice them — 3+ in one swipe is a combo (×2). Peach and cherry send your partner a dare. Don’t slice the bombs!',
         soloHelp: 'Each half has its own volley: swipe inside your half. 🟡 top, 🔴 bottom.',
         world(rand) {
           const sched = [];
@@ -691,7 +691,7 @@
         for (let i = 0; i < 8; i++) { const a = Math.random() * 6.28, v = 0.003 + Math.random() * 0.008; p.fx.push({ x, y, col: juiceCol[fr.t], s: 2 + Math.random() * 3, l: 26, vx: Math.cos(a) * v, vy: Math.sin(a) * v }); }
         if ((fr.t === 'peach' || fr.t === 'cherry') && p.ncd <= 0) {
           p.ncd = 150;
-          X.event(`${fr.t === 'peach' ? '🍑' : '🍒'} ${nm(k)} sliced the naughty fruit! ${H().moment(H().other(k), 10)}`);
+          X.event(window.HM_FAMILY ? `${fr.t === 'peach' ? '🍑' : '🍒'} ${nm(k)} sliced the bonus fruit!` : `${fr.t === 'peach' ? '🍑' : '🍒'} ${nm(k)} sliced the naughty fruit! ${H().moment(H().other(k), 10)}`);
         }
       }
       // drawn glossy fruit (no emoji): apple, orange, watermelon, peach, cherry, bomb with a sparking fuse

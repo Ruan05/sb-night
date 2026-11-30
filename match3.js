@@ -100,7 +100,7 @@
   }
 
   const match = {
-    name: 'Charm Crush', emoji: '🍬', desc: 'Match-3 duel on the same seeded board. 4-matches push frozen rows onto your partner; 5-matches and long cascades earn moments.', rt: true,
+    name: 'Charm Crush', emoji: '🍬', desc: window.HM_FAMILY ? 'Match-3 duel on the same seeded board. 4-matches push frozen rows to the other side; 5-matches and long cascades earn bonus points.' : 'Match-3 duel on the same seeded board. 4-matches push frozen rows onto your partner; 5-matches and long cascades earn moments.', rt: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { esc, nm, other, trig, moment } = H();
@@ -111,7 +111,7 @@
       const DURM = X.solo ? TURN : BASE;
       const ui = mkCanvas(el, 1.24, X.solo
         ? `Take turns on the same board: ${nm('h')} plays ${Math.round(TURN / 1000)} s, then ${nm('g')} plays ${Math.round(TURN / 1000)} s. Tap two neighbouring candies to swap them.`
-        : 'Tap two neighbouring candies to swap. 4-match sends a frozen row to your partner; 5-matches and long cascades earn moments. Highest score wins.');
+        : window.HM_FAMILY ? 'Tap two neighbouring candies to swap. 4-match sends a frozen row to the other side; 5-matches and long cascades earn bonus points. Highest score wins.' : 'Tap two neighbouring candies to swap. 4-match sends a frozen row to your partner; 5-matches and long cascades earn moments. Highest score wins.');
       const { c, ctx, W, hud } = ui, Hh = ui.H, top = Hh - W;
       const pad = W * 0.03, cs = (W - pad * 2) / NN, by0 = top + pad;
 
