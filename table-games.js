@@ -47,10 +47,10 @@
   };
 
   const holes = [
-    { start: [20, 76], cup: [74, 24], sand: [54, 61, 13], wall: [64, 49, 15, 4] },
-    { start: [16, 28], cup: [83, 72], sand: [57, 52, 15], wall: [46, 39, 4, 27] },
-    { start: [20, 84], cup: [68, 18], sand: [70, 65, 13], wall: [45, 37, 25, 4] },
-    { start: [17, 50], cup: [85, 50], sand: [61, 73, 14], wall: [48, 47, 6, 34] },
+    { start: [20, 76], cup: [74, 24], sand: [54, 61, 13], wall: [47, 50, 30, 4] },
+    { start: [16, 28], cup: [83, 72], sand: [57, 52, 15], wall: [46, 48, 4, 28] },
+    { start: [20, 84], cup: [68, 18], sand: [70, 65, 13], wall: [44, 51, 26, 4] },
+    { start: [17, 50], cup: [85, 50], sand: [61, 73, 14], wall: [48, 50, 6, 34] },
   ];
   function putt(x, y, degrees, power, hole, challenge) {
     let vx = Math.cos(degrees * Math.PI / 180) * power / 12;
@@ -62,7 +62,7 @@
       if (x + vx < 4 || x + vx > 96 || blocked(x + vx, y)) vx *= -0.7; else x += vx;
       if (y + vy < 4 || y + vy > 96 || blocked(x, y + vy)) vy *= -0.7; else y += vy;
       if (step % 4 === 0) path.push([Math.round(x), Math.round(y)]);
-      if (Math.hypot(x - hole.cup[0], y - hole.cup[1]) <= 4 && Math.hypot(vx, vy) < 2.7) return { x: hole.cup[0], y: hole.cup[1], path, sunk: true };
+      if (Math.hypot(x - hole.cup[0], y - hole.cup[1]) <= 2.8 && Math.hypot(vx, vy) < 2.3) return { x: hole.cup[0], y: hole.cup[1], path, sunk: true };
       const drag = Math.hypot(x - sx, y - sy) <= sr ? 0.82 : 0.944;
       vx *= drag; vy *= drag;
     }

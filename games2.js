@@ -271,6 +271,25 @@
   const DRAW_STYLES = [
     'Freehand', 'One continuous line — don’t lift', 'Non-dominant hand', 'Shapes only — no details', 'Max ten strokes',
   ];
+  // Drawable-only bank for Draw & Guess: every entry is a concrete object or scene you can
+  // actually sketch — charades keeps the abstract, actable WORDS bank above.
+  const DRAWWORDS = [
+    ['Heart', 'Kiss', 'Wedding ring', 'Rose', 'Teddy bear', 'Champagne glasses', 'Love letter', 'Ice cream cone', 'Sunset', 'Butterfly',
+      'Umbrella for two', 'Balloon', 'Cupid', 'Birthday cake', 'Candle', 'Sleepy cat', 'Shooting star', 'Rainbow', 'Daisy', 'Moon and stars',
+      'Holding hands', 'Present with a bow', 'Strawberry', 'Heart-shaped pizza'],
+    ['Lipstick', 'High heels', 'Bra', 'Perfume bottle', 'Mirror selfie', 'Dress on the floor', 'Lips', 'Kiss mark on a neck', 'Garter', 'Cocktail glass',
+      'Miniskirt', 'Feather', 'Zipper', 'Bed with a heart on it', 'Necklace', 'Blowing a kiss', 'Phone showing a flirty text', 'Silk glove', 'Bitten lip', 'Wink',
+      'Two glasses of wine', 'Slow-dancing stick figures', 'Heart-key locket', 'Rose between teeth'],
+    ['Shower head with steam', 'Handcuffs', 'Candlelit bathtub', 'Dice', 'Chocolate strawberries', 'Ice cube', 'Whipped-cream can', 'Massage-oil bottle', 'Silk sheets', 'Blindfold',
+      'Feather boa', 'Champagne in bed', 'Bedroom door left open', 'Bathrobe on the floor', 'Chocolate body paint', 'Necktie on the bedpost', 'Heart on fire', 'Bubble bath', 'Bra on a lamp', 'Salted rim cocktail',
+      'Belt hanging on the door', 'Two toothbrushes', 'Room-service tray', 'Smeared lipstick'],
+    ['Whip', 'Silk rope', 'Mask', 'Two stick figures in bed', 'Chain', 'Cherry on top', 'Honey pot', 'Corset', 'Cuffs on a headboard', 'Riding crop',
+      'Candle wax drips', 'Paddle', 'Bed ropes', 'Zorro mask and a rose', 'Locked cuffs and one key', 'Stockings on the floor', 'Handcuffed to the bedpost', 'Zipper dress halfway', 'Spank-heart (a handprint shaped like a heart)', 'Velvet curtain bed',
+      'Fifty-shades necktie', 'Mirror on the ceiling', 'Bare shoulders', 'Ice cube on a collarbone'],
+    ['Sex swing', 'The cowgirl (stick figures welcome)', 'Tied to the bedpost', 'Body shot off a belly', 'Riding (two figures)', 'Sixty-nine as stick figures', 'Edging: a clock that never strikes', 'Collar and leash', 'Lipstick note on the mirror', 'Chair with heels draped on it',
+      'Bed with motion lines', 'Silk and skin', 'The walk of shame outfit', 'Nude silhouette in a doorway', 'Heart-shaped whip mark', 'Two bodies, one blanket', 'Roses on a naked back', 'Suction toy on the nightstand', 'Begging on your knees (stick figures)', 'The finishing pose',
+      'Blindfold and a rose trail', 'Handprints on fogged glass'],
+  ];
   const LEGACY_CUPS = [[0.5, 0.12], [0.41, 0.2], [0.59, 0.2], [0.32, 0.28], [0.5, 0.28], [0.68, 0.28]];
   const PONG_CUPS = [[0.5, 0.19], [0.33, 0.32], [0.67, 0.32], [0.22, 0.46], [0.78, 0.46]];
   const pongRules = format => format === 'challenge' ? { cups: 5, shots: 8, radius: 0.072 } :
@@ -411,7 +430,7 @@
 
   // ======================= DRAW & GUESS (skribbl-style, real-time) =======================
   G2.draw = {
-    name: 'Draw & Guess', emoji: '🎨', desc: 'Draw spicy words, partner types guesses. 2 rounds each, 60 s.', rt: true,
+    name: 'Draw & Guess', emoji: '🎨', desc: 'Sketch concrete spicy doodles — objects, scenes, stick figures — while your partner races to guess. 2 rounds each, 60 s.', rt: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { esc, nm, other, rnd } = H();
@@ -457,7 +476,8 @@
         if (pk) { const show = () => { pk.textContent = R.word; }, hide = () => { pk.textContent = `👀 ${nm(R.drawer)}: hold to see the word`; }; pk.onpointerdown = show; pk.onpointerup = hide; pk.onpointerleave = hide; }
       }
       function newWord() {
-        const list = WORDS[L].concat(L > 0 ? WORDS[L - 1] : []);
+        // the drawable bank, not the charades bank — every word here is something you can sketch
+        const list = DRAWWORDS[L].concat(L > 0 ? DRAWWORDS[L - 1] : []);
         const left = list.filter(w => !R.used.includes(w)); const pool = left.length ? left : list;
         R.word = pool[rnd(pool.length)]; R.used.push(R.word);
         R.style = DRAW_STYLES[rnd(DRAW_STYLES.length)];
