@@ -14,7 +14,7 @@
   let S = null, me = 'h', mode = null, bus = null, skew = 0, net = 'offline';
   let matchFormat = 'classic', category = 'all', sessionPlan = 'quick';
   const playlists = { quick: ['darts','ring','golf'], classic: ['arch','gaunt','e8','bowl','whunt'] };
-  const groupOf = (id, G) => G.category || CATEGORY[id] || (id === 'keys' ? 'co-op' : ['quiz','draw','charades'].includes(id) ? 'party' : ['darts','golf','pool','pong','hockey'].includes(id) ? 'skill' : G.rt ? 'arcade' : 'table');
+  const groupOf = (id, G) => G.category || CATEGORY[id] || (['quiz','draw','charades'].includes(id) ? 'party' : ['darts','golf','pool','pong','hockey'].includes(id) ? 'skill' : G.rt ? 'arcade' : 'table');
   const neutral = () => !!(S && (S.noStakes || S.g?.quiet));
   let sound = false;
   function theme() {
@@ -295,7 +295,8 @@
   // colliding id is either retired below or kept once.
   const RENAME = {};
   // Builds that overlap a default and play the same way are not registered at all.
-  const RETIRED = { HM_SPORTS: ['archery'], HM_MICRO: ['slice', 'tank'], HM_WORD_CARDS: ['cards', 'words'] };
+  // Two Keys (the co-op, one-phone-per-role title) was retired at the owner's request.
+  const RETIRED = { HM_SPORTS: ['archery'], HM_MICRO: ['slice', 'tank'], HM_WORD_CARDS: ['cards', 'words'], HM_GAMES2: ['keys'] };
   // Named variants: still playable, labelled as the alternative take on a family default.
   const VARIANTS = { basket: ['hoops', 'Turn-based shots'], bowling: ['bowl', 'Slider aim'], relay: ['gaunt', 'Live relay'] };
   // Retired or renamed ids (old saves, old playlists, old links) → current id.
@@ -318,7 +319,7 @@
   }
   for (const [id, [base, label]] of Object.entries(VARIANTS)) if (GAMES[id] && GAMES[base]) { GAMES[id].variantOf = base; GAMES[id].variant = label; }
   const ORDER = ['arch', 'bowl', 'golf', 'darts', 'hoops', 'fruit', 'tank', 'e8', 'whunt', 'wordle', 'gaunt', 'bomb', 'tet', 'match', 'pac', 'cross', 'jump',
-    'worms', 'lane', 'hill', 'flight', 'snake', 'g2048', 'stack', 'ring', 'ludo', 'pool', 'hockey', 'quick', 'draw', 'charades', 'twist', 'quiz', 'pong', 'chess', 'keys',
+    'worms', 'lane', 'hill', 'flight', 'snake', 'g2048', 'stack', 'ring', 'ludo', 'pool', 'hockey', 'quick', 'draw', 'charades', 'twist', 'quiz', 'pong', 'chess',
     'ship', 'c4', 'dots', 'memo', 'rps', 'pig', 'ttt', 'relay', 'basket', 'bowling'];
   const FORMATS = { quick: 'Quick', classic: 'Classic', challenge: 'Challenge' };
   const OC_FORMATTED = ['arch', 'bowl', 'e8', 'gaunt', 'bomb', 'tank', 'tet', 'match', 'pac', 'cross', 'jump', 'hoops', 'fruit', 'whunt', 'wordle'];
@@ -1167,7 +1168,7 @@
   function menu() {
     const mine = mode === 'solo' || me === S.chooser;
     const ids = [...new Set([...ORDER, ...Object.keys(GAMES)])].filter(id => GAMES[id]);
-    const groups = [['all','All'],['arcade','Arcade'],['skill','Skill'],['table','Table'],['party','Party'],['co-op','Co-op']];
+    const groups = [['all','All'],['arcade','Arcade'],['skill','Skill'],['table','Table'],['party','Party']];
     const next = S.playlist ? playlists[S.playlist.name]?.[S.playlist.next] : null;
     const last = S.history?.at(-1)?.id;
     const start = (id, kind, label, style = 'chip') => `<button class="${style}" data-a="start" data-id="${id}" data-k="${kind}" data-as="${S.chooser}">${esc(label)}</button>`;

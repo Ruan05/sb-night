@@ -1,6 +1,6 @@
 // Hot Moves v3, part 2: games inspired by the original top-10 lists, all built from scratch:
 // Chess, Hot Charades (Heads Up-style), Who Knows Me? (Psych/Paired-style), Cup Pong (GamePigeon-style),
-// Two Keys (co-op, The Past Within/Codenames-inspired) and Draw & Guess (skribbl/Gartic-style, real-time).
+// Draw & Guess (skribbl/Gartic-style, real-time). Two Keys (co-op) is retired but kept in the file.
 (function () {
   const H = () => window.HM;
   const G2 = {};
@@ -9,19 +9,24 @@
   const WORDS = [
     ['First kiss', 'Slow dance', 'Holding hands', 'Love letter', 'Candlelit dinner', 'Wedding vows', 'Bubble bath', 'Breakfast in bed', 'Cuddle', 'Wink',
       'Forehead kiss', 'Picnic date', 'Butterfly kiss', 'Hand massage', 'Eye contact', 'Sweetheart', 'Slow hug', 'Whisper in the ear', 'Tucking hair back', 'Blowing a kiss',
-      'Eskimo kiss', 'Footsie under the table', 'Slow song', 'Cheek blush', 'Sharing dessert', 'Warm blanket', 'Holding gaze', 'Good-morning stretch', 'Slow wink back', 'Almost-kiss'],
+      'Eskimo kiss', 'Footsie under the table', 'Slow song', 'Cheek blush', 'Sharing dessert', 'Warm blanket', 'Holding gaze', 'Good-morning stretch', 'Slow wink back', 'Almost-kiss',
+      'Snowball fight', 'Falling asleep on a shoulder', 'Surprise gift', 'Dancing in socks', 'Sharing headphones', 'Drawing hearts on a fogged window', 'Movie-night cuddle pile', 'Rainy day indoors', 'Feeding each other dessert', 'Handwritten note under a pillow', 'Piggyback ride', 'Spin hug', 'Cheek-to-cheek selfie', 'Warming cold hands', 'Star-gazing on a blanket', 'One umbrella for two', 'Goodnight forehead kiss', 'Tucking them in', 'Two straws one milkshake', 'Secret handshake'],
     ['Lap dance', 'Skinny dipping', 'Hickey', 'Strip tease', 'Lingerie', 'Kiss on the neck', 'Booty call', 'Make-out session', 'Sexy selfie', 'Spanking',
       'Ear nibble', 'Pillow talk', 'Love bite', 'Bite your lip', 'Come-hither look', 'Sitting on their lap', 'Hair pull', 'Naughty text', 'Slow grind clothed', 'Tickle fight',
-      'Neck kiss from behind', 'Sensual massage', 'Bedroom eyes', 'Under-the-table touch', 'Whispered secret', 'Dance in the kitchen', 'Kiss in the rain', 'Trail of kisses', 'Hand on thigh', 'Striptease playlist'],
+      'Neck kiss from behind', 'Sensual massage', 'Bedroom eyes', 'Under-the-table touch', 'Whispered secret', 'Dance in the kitchen', 'Kiss in the rain', 'Trail of kisses', 'Hand on thigh', 'Striptease playlist',
+      'Spin the bottle', 'Seven minutes in heaven', 'Truth or dare kiss', 'Stealing a hoodie', 'Mirror kiss', 'Ice cube down the shirt', 'Secret handshake with a kiss at the end', 'Chocolate strawberry feeding', 'Hand bra', 'Counting hickies', 'Naughty text under the table', 'Kissing booth', 'Slow-motion wink', 'Bedroom door click', 'Pinch and run', 'Bra unhook one-handed', 'Love letter left in a pocket', 'Slow dance in the kitchen at 2am', 'Whispered bet', 'Over-the-shoulder look'],
     ['Blindfold', 'Handcuffs', 'Shower sex', 'Massage oil', 'Dirty talk', 'Quickie', 'Mile-high club', 'Walk of shame', 'Body shots', 'Moaning',
       'Against the wall', 'Ice cube trail', 'Strip poker', 'Role play', 'Chocolate body paint', 'Chair lap dance', 'Belt off slowly', 'Zipper pull', 'Bite the shoulder', 'Silent tease',
-      'Camera timer', 'Sensual dance', 'Toy shopping', 'Neck bite', 'Ripping shirt', 'Desk bend', 'Clothes on the floor', 'Mirror watching', 'Cold hands, warm body', 'Countdown to touch'],
+      'Camera timer', 'Sensual dance', 'Toy shopping', 'Neck bite', 'Ripping shirt', 'Desk bend', 'Clothes on the floor', 'Mirror watching', 'Cold hands, warm body', 'Countdown to touch',
+      'Ripping a shirt open', 'Body-paint brush', 'Cold shower together', 'Champagne on a collarbone', 'Handcuff click', 'Key dropped on purpose', 'Chair dance', 'Towel drop', 'Doorframe push kiss', 'Whispered safe word', 'Feather tease', 'Massage from behind', 'Kiss countdown from ten', 'Bra toss', 'Pillow bite', 'Bed jump', 'Sheet reveal', 'Morning-after grin', 'Neck whisper shiver', 'Slow strip playlist'],
     ['Doggy style', 'Cowgirl', 'Sixty-nine', 'Vibrator', 'Edging', 'Morning sex', 'Car sex', 'Role play nurse', 'Kama Sutra', 'Orgasm',
       'Tied to the bed', 'Rough pull', 'Blindfolded tease', 'Strip command', 'Orgasm control', 'Spank bench', 'Bed ropes', 'Screaming their name', 'Pin down', 'Slow torture',
-      'Countdown release', 'Toy belt', 'Wall pin', 'Forbidden touch', 'Whispered command', 'On your knees', 'Tease and deny', 'Hands pinned above the head', 'Sensory overload', 'Touch only where told'],
+      'Countdown release', 'Toy belt', 'Wall pin', 'Forbidden touch', 'Whispered command', 'On your knees', 'Tease and deny', 'Hands pinned above the head', 'Sensory overload', 'Touch only where told',
+      'Hands pinned overhead', 'Over-the-knee position', 'Belt folded slowly', 'Silk blindfold tie', 'Collar on', 'Leash tug', 'Crawl over', 'On-your-knees pose', 'Spank and soothe', 'Rope coils on the bed', 'Biting the pillow', 'Scratching down the back', 'Whispered command obeyed', 'Mirror kneel', 'Worship trail', 'Ice trail down the chest', 'Toy remote handover', 'Edging pause, hands up', 'Begging practice', 'Naughty corner stand'],
     ['Deep throat', 'Reverse cowgirl', 'Multiple orgasms', 'Face sitting', 'Nipple clamps', 'Begging', 'Screaming orgasm', 'Body worship', 'Sex swing', 'Tantric sex',
       'Edging game', 'Oral command', 'Tie and tease', 'Suction toy', 'Cream play', 'Oral finish', 'All-night session', 'Worship ritual', 'Toy duel', 'Pin and growl',
-      'Slow ruin', 'Every inch', 'No-hands rule', 'Toes curling', 'Name what you want', 'Ride and hold', 'Slide-in tease', 'Come here, now', 'Grip the sheets', 'Finish together'],
+      'Slow ruin', 'Every inch', 'No-hands rule', 'Toes curling', 'Name what you want', 'Ride and hold', 'Slide-in tease', 'Come here, now', 'Grip the sheets', 'Finish together',
+      'All-night relay', 'Switch on command', 'Hold the moan', 'Eye-contact finish', 'Hands-free finish', 'Ride to the countdown', 'Sixty-nine standoff', 'Oral warm-up', 'Toy finale', 'Mirror finish', 'Tie-down tease', 'Worship both sides', 'Suction tease', 'Edge and release', 'Body-slide massage', 'Whispered countdown climax', 'Finish on command', 'The last round', 'Nothing but a robe', 'Aftercare blanket'],
   ];
   const QUIZ = [
     [
@@ -184,7 +189,7 @@
 
   // ======================= HOT CHARADES (Heads Up-style) =======================
   G2.charades = {
-    name: 'Hot Charades', emoji: '🎭', desc: 'Act out spicy words, no talking. 45 s each, most guessed wins.',
+    name: 'Hot Charades', emoji: '🎭', desc: 'Act out spicy words, no talking. 45 s each, most guessed wins.', formats: true,
     init(g) { g.round = 0; g.actor = g.turn; g.word = null; g.score = { h: 0, g: 0 }; g.used = []; g.end = 0; g.state = 'ready'; },
     nextWord(g) {
       const L = H().S.lvl, list = WORDS[L].concat(L > 0 ? WORDS[L - 1] : []);
@@ -198,8 +203,11 @@
       if (g.state !== 'live') return false;
       if ((m.k === 'timeup' && Date.now() >= g.end - 500) || Date.now() > g.end + 1500) {
         S.timer = null;
-        if (g.round === 0) { g.round = 1; g.actor = H().other(g.actor); g.turn = g.actor; g.state = 'ready'; g.word = null; }
-        else { g.state = 'done'; g.winner = g.score.h === g.score.g ? 'draw' : g.score.h > g.score.g ? 'h' : 'g'; }
+        // one turn each; challenge runs two turns each for a longer, swingier match
+        const turns = g.format === 'challenge' ? 4 : 2;
+        g.round++;
+        if (g.round >= turns) { g.state = 'done'; g.winner = g.score.h === g.score.g ? 'draw' : g.score.h > g.score.g ? 'h' : 'g'; }
+        else { g.actor = H().other(g.actor); g.turn = g.actor; g.state = 'ready'; g.word = null; }
         return true;
       }
       if (from !== g.actor) return false;
@@ -266,29 +274,36 @@
   // Per-word acting twists for Hot Charades — every word gets its own rule.
   const CHARADES_STYLES = [
     'Act it — total silence', 'One spoken word only', 'Sound effects allowed', 'No hands — face and body only', 'Hum or whistle it', 'Slow motion',
+    'Mime with an invisible prop', 'Whisper it — no volume allowed', 'Statue: one frozen pose, no motion', 'Rewind: act it backwards from the end',
   ];
   // Per-word drawing constraints for Draw & Guess — skribbl-style handicaps.
   const DRAW_STYLES = [
     'Freehand', 'One continuous line — don’t lift', 'Non-dominant hand', 'Shapes only — no details', 'Max ten strokes',
+    'Tiny canvas: only the top-left quarter', 'Fat marker: thick strokes only', 'Dot-to-dot: dots first, connect last', 'No curves — straight lines only',
   ];
   // Drawable-only bank for Draw & Guess: every entry is a concrete object or scene you can
   // actually sketch — charades keeps the abstract, actable WORDS bank above.
   const DRAWWORDS = [
     ['Heart', 'Kiss', 'Wedding ring', 'Rose', 'Teddy bear', 'Champagne glasses', 'Love letter', 'Ice cream cone', 'Sunset', 'Butterfly',
       'Umbrella for two', 'Balloon', 'Cupid', 'Birthday cake', 'Candle', 'Sleepy cat', 'Shooting star', 'Rainbow', 'Daisy', 'Moon and stars',
-      'Holding hands', 'Present with a bow', 'Strawberry', 'Heart-shaped pizza'],
+      'Holding hands', 'Present with a bow', 'Strawberry', 'Heart-shaped pizza',
+      'Fireplace with socks drying', 'Sleeping dog', 'Heart-shaped lock', 'Cupid’s arrow', 'Bouquet of roses', 'Swan pair with heart necks', 'Cup of cocoa', 'Snowman couple', 'Two rings stacked', 'Pizza slice for two', 'Roller skates for two', 'Sun and moon together', 'Beach towel spread for two', 'Hand turkey', 'Origami heart', 'Ferris wheel'],
     ['Lipstick', 'High heels', 'Bra', 'Perfume bottle', 'Mirror selfie', 'Dress on the floor', 'Lips', 'Kiss mark on a neck', 'Garter', 'Cocktail glass',
       'Miniskirt', 'Feather', 'Zipper', 'Bed with a heart on it', 'Necklace', 'Blowing a kiss', 'Phone showing a flirty text', 'Silk glove', 'Bitten lip', 'Wink',
-      'Two glasses of wine', 'Slow-dancing stick figures', 'Heart-key locket', 'Rose between teeth'],
+      'Two glasses of wine', 'Slow-dancing stick figures', 'Heart-key locket', 'Rose between teeth',
+      'Lipstick heart on a mirror', 'High heel dangling', 'Champagne cork popping', 'Wink emoji', 'Roses by a pillow', 'Candle beside a bed', 'Two chairs pushed close', 'Garter band', 'Ice cream with two spoons', 'Record player and a slow song', 'Miniskirt on a hanger', 'Perfume cloud', 'Kiss-shaped lipstick mark', 'Do-not-disturb sign', 'Keycard in a hand', 'Silk sheet rippling'],
     ['Shower head with steam', 'Handcuffs', 'Candlelit bathtub', 'Dice', 'Chocolate strawberries', 'Ice cube', 'Whipped-cream can', 'Massage-oil bottle', 'Silk sheets', 'Blindfold',
       'Feather boa', 'Champagne in bed', 'Bedroom door left open', 'Bathrobe on the floor', 'Chocolate body paint', 'Necktie on the bedpost', 'Heart on fire', 'Bubble bath', 'Bra on a lamp', 'Salted rim cocktail',
-      'Belt hanging on the door', 'Two toothbrushes', 'Room-service tray', 'Smeared lipstick'],
+      'Belt hanging on the door', 'Two toothbrushes', 'Room-service tray', 'Smeared lipstick',
+      'Bra on a doorknob', 'Belt on the floor', 'Cuffs on a bedpost', 'Steamy mirror with a heart', 'Ice cube on a collarbone', 'Bath with a rubber duck', 'Chocolate fountain', 'Strawberry mid-dip', 'Blindfold on a pillow', 'Candle-wax dots', 'Whipped-cream swirl', 'A very big bed', 'Necktie on the door handle', 'Silk rope coiled', 'Headboard with a heart above it', 'Two phones buzzing at once'],
     ['Whip', 'Silk rope', 'Mask', 'Two stick figures in bed', 'Chain', 'Cherry on top', 'Honey pot', 'Corset', 'Cuffs on a headboard', 'Riding crop',
       'Candle wax drips', 'Paddle', 'Bed ropes', 'Zorro mask and a rose', 'Locked cuffs and one key', 'Stockings on the floor', 'Handcuffed to the bedpost', 'Zipper dress halfway', 'Spank-heart (a handprint shaped like a heart)', 'Velvet curtain bed',
-      'Fifty-shades necktie', 'Mirror on the ceiling', 'Bare shoulders', 'Ice cube on a collarbone'],
+      'Fifty-shades necktie', 'Mirror on the ceiling', 'Bare shoulders', 'Ice cube on a collarbone',
+      'Cuffs and one key', 'Mask with a kiss mark', 'Corset laces halfway', 'Flogger silhouette', 'Bed with four scarves at the corners', 'Candle trio', 'Stockings on a chair', 'Paddle and a heart', 'Rose with thorns', 'Chain from a bracelet to the headboard', 'Silk blindfold on a hook', 'Chair with straps', 'Heart-shaped pillow with a bite mark', 'Champagne tower', 'Feather on bare shoulders', 'Silhouette in a blindfold'],
     ['Sex swing', 'The cowgirl (stick figures welcome)', 'Tied to the bedpost', 'Body shot off a belly', 'Riding (two figures)', 'Sixty-nine as stick figures', 'Edging: a clock that never strikes', 'Collar and leash', 'Lipstick note on the mirror', 'Chair with heels draped on it',
-      'Bed with motion lines', 'Silk and skin', 'The walk of shame outfit', 'Nude silhouette in a doorway', 'Heart-shaped whip mark', 'Two bodies, one blanket', 'Roses on a naked back', 'Suction toy on the nightstand', 'Begging on your knees (stick figures)', 'The finishing pose',
-      'Blindfold and a rose trail', 'Handprints on fogged glass'],
+      'Bed with motion lines', 'Silk and skin', 'The walk-of-shame outfit', 'Nude silhouette in a doorway', 'Heart-shaped whip mark', 'Two bodies, one blanket', 'Roses on a naked back', 'Suction toy on the nightstand', 'Begging on your knees (stick figures)', 'The finishing pose',
+      'Blindfold and a rose trail', 'Handprints on fogged glass',
+      'Mirror above a bed', 'Two silhouettes merged', 'Kneeling silhouette', 'Riding silhouette', 'Blindfolded figure', 'Tied-to-the-post figure', 'Rose on a bare back', 'Rope pattern (shibari-lite)', 'Silk sheet over two shapes', 'Lipstick trail down a mirror', 'Chair, heels and nothing else', 'Body-slide pose', 'Champagne tower for two', 'Candle trio beside a bed', 'Stockings on a chair back', 'Do-not-disturb in lipstick', 'Heart on a fogged shower door', 'The morning-after bed'],
   ];
   const LEGACY_CUPS = [[0.5, 0.12], [0.41, 0.2], [0.59, 0.2], [0.32, 0.28], [0.5, 0.28], [0.68, 0.28]];
   const PONG_CUPS = [[0.5, 0.19], [0.33, 0.32], [0.67, 0.32], [0.22, 0.46], [0.78, 0.46]];
@@ -430,7 +445,7 @@
 
   // ======================= DRAW & GUESS (skribbl-style, real-time) =======================
   G2.draw = {
-    name: 'Draw & Guess', emoji: '🎨', desc: 'Sketch concrete spicy doodles — objects, scenes, stick figures — while your partner races to guess. 2 rounds each, 60 s.', rt: true,
+    name: 'Draw & Guess', emoji: '🎨', desc: 'Sketch concrete spicy doodles — objects, scenes, stick figures — while your partner races to guess. 2 rounds each, 60 s.', rt: true, formats: true,
     init(g) { g.seed = H().rnd(1e9); },
     mount(el, X) {
       const { esc, nm, other, rnd } = H();
@@ -465,7 +480,8 @@
       }
       function hudPaint() {
         const tl = Math.max(0, Math.ceil((R.end - Date.now()) / 1000));
-        hud.innerHTML = `<span class="on">🔴 ${esc(nm('h'))} ${R.score.h}</span><span>Round ${Math.min(4, R.round + 1)}/4 · ⏱ ${R.end ? tl : '—'}s</span><span class="on">${R.score.g} ${esc(nm('g'))} 🟡</span>`;
+        const roundsTotal = X.g.format === 'challenge' ? 6 : X.g.format === 'quick' ? 2 : 4;
+        hud.innerHTML = `<span class="on">🔴 ${esc(nm('h'))} ${R.score.h}</span><span>Round ${Math.min(roundsTotal, R.round + 1)}/${roundsTotal} · ⏱ ${R.end ? tl : '—'}s</span><span class="on">${R.score.g} ${esc(nm('g'))} 🟡</span>`;
         const d = isDrawer();
         wordEl.innerHTML = R.word
           ? `${R.style ? `<p class="kicker">${esc(R.style)}</p>` : ''}${d ? (X.solo ? `<button class="chip" id="dpeek">👀 ${esc(nm(R.drawer))}: hold to see the word</button>` : `Draw: <b>${esc(R.word)}</b>`) : `${esc(nm(R.drawer))} is drawing…`}`
@@ -490,7 +506,7 @@
       }
       function startRound() {
         if (!X.isHost) return;
-        if (R.round >= 4) { const w = R.score.h === R.score.g ? 'draw' : R.score.h > R.score.g ? 'h' : 'g'; X.end(w); return; }
+        if (R.round >= (X.g.format === 'challenge' ? 6 : X.g.format === 'quick' ? 2 : 4)) { const w = R.score.h === R.score.g ? 'draw' : R.score.h > R.score.g ? 'h' : 'g'; X.end(w); return; }
         R.drawer = R.round % 2 === 0 ? X.g.turn : other(X.g.turn);
         strokes.length = 0; paintAll(); newWord(); R.end = Date.now() + 60000; R.msg = '';
         broadcast({ clear: 1 }); hudPaint();
@@ -545,6 +561,12 @@
       return { onPeer, destroy() { clearInterval(flush); clearInterval(tick); clearTimeout(t0); } };
     },
     mark: () => '🎨',
+  };
+
+  // Test hook: the variation banks, so probes can prove their size and uniqueness.
+  window.__hmVariation = {
+    words: WORDS.map(l => l.slice()), draws: DRAWWORDS.map(l => l.slice()),
+    charadeStyles: CHARADES_STYLES.slice(), drawStyles: DRAW_STYLES.slice(),
   };
 
   window.HM_GAMES2 = G2;

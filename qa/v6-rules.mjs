@@ -39,7 +39,7 @@ try {
   const p = await make();
   await soloSetup(p, base);
   const cat = await ev(p, () => ({ n: Object.keys(__hm.GAMES).length, dupes: __hm.DUPES.slice(), ids: Object.keys(__hm.GAMES) }));
-  assert.equal(cat.n, 46); assert.deepEqual(cat.dupes, []);
+  assert.equal(cat.n, 45); assert.deepEqual(cat.dupes, []);
   assert.equal(new Set(cat.ids).size, cat.ids.length);
   for (const gone of ['archery', 'slice', 'cards', 'words']) assert.ok(!cat.ids.includes(gone), gone + ' retired');
   const rejected = await ev(p, () => __hm.register('ttt', { name: 'Impostor' }, 'qa'));
@@ -48,7 +48,7 @@ try {
   assert.equal(await ev(p, () => __hm.GAMES.ttt.name), 'Tic-Tac-Toe');
   assert.deepEqual(await ev(p, () => ['archery', 'slice', 'cards', 'words', 'ttt', 'nope'].map(__hm.resolveId)), ['arch', 'fruit', 'e8', 'whunt', 'ttt', 'nope']);
   assert.deepEqual(await ev(p, () => ['basket', 'bowling', 'relay'].map(id => __hm.GAMES[id].variantOf)), ['hoops', 'bowl', 'gaunt']);
-  pass('46 unique ids, duplicate registration rejected with a warning, aliases and variants');
+  pass('45 unique ids, duplicate registration rejected with a warning, aliases and variants');
 
   // ---------- 2. both-confirm gate ----------
   assert.equal(await winTtt(p), 'result'); await hand(p);
