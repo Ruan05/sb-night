@@ -160,3 +160,7 @@ body.print-edition {background:#201c2b;}
 
 .twist-card { display: grid; gap: 4px; justify-items: center; padding: 14px 18px; width: 100%; }
 .twist-card span { color: var(--txt); font-size: 1.02rem; text-align: center; }
+
+.aim-dot { position:absolute; left:var(--x); top:var(--y); width:5px; height:5px; border-radius:50%; background:#8effeb99; transform:translate(-50%,-50%); pointer-events:none; }
+.aim-land { position:absolute; left:var(--x); top:var(--y); width:14px; height:14px; border-radius:50%; border:2px solid #8effeb; transform:translate(-50%,-50%); pointer-events:none; box-shadow:0 0 8px #8effeb66; }
+.aim-live { display:contents; }
