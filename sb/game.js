@@ -578,7 +578,7 @@
     shell(`<div class="form">
       <h2>Your private setup</h2><p class="muted">Only you see this. Your partner never learns what you picked.</p>
       <p class="lbl">Who are you?</p>
-      <div class="seg"><button class="chip ${draft.name === 'Ruan' && draft.sex === 'm' ? 'sel' : ''}" data-local="who" data-n="Ruan" data-s="m">♂ Ruan</button><button class="chip ${draft.name === 'Anna' && draft.sex === 'f' ? 'sel' : ''}" data-local="who" data-n="Anna" data-s="f">♀ Anna</button></div>
+      <div class="seg"><button class="chip ${draft.sex === 'm' ? 'sel' : ''}" data-local="sex" data-s="m" aria-label="Man">♂</button><button class="chip ${draft.sex === 'f' ? 'sel' : ''}" data-local="sex" data-s="f" aria-label="Woman">♀</button></div>
       <label class="lbl" for="nm">Your name</label><input id="nm" maxlength="20" autocomplete="off" autocapitalize="words" value="${esc(draft.name || '')}" placeholder="Your name">
       <p class="fine">Pick he/she on both phones to unlock the explicit him-and-her cards from Hot up.</p>
       <p class="lbl">Off the table tonight <span class="muted">(tap to exclude)</span></p>

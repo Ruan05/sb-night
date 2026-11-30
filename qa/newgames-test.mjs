@@ -54,7 +54,7 @@ async function setupSolo(page) {
   for (const n of ['Ruan', 'Anna']) {
     await page.locator('[data-local=holder]').waitFor();
     await page.click('[data-local=holder]');
-    await page.click(`[data-local=who][data-n=${n}]`);
+    await page.fill('#nm', n); await page.click(`[data-local=sex][data-s=${n === 'Ruan' ? 'm' : 'f'}]`);
     await page.click('[data-local=ready]');
   }
 }

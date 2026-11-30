@@ -44,7 +44,7 @@
     try {
       if (['host','join','resumeDuo'].includes(action)) await window.HM_SIGNAL();
       await Promise.all(engines.slice(0,-1).map(file => add(file + '.js?v=7')));
-      await add('game.js?v=7');
+      await add('game.js?v=7.n1');
       app.removeEventListener('click',begin);
       app.querySelector(`[data-local="${action}"]`)?.click();
     } catch (error) {
