@@ -280,14 +280,58 @@ window.TRIGGERS = {
   ];
   WILDS.forEach((L, lv) => K.finish(L, { lv, kind: 'wild', prefix: 'hm-wild' + lv }));
 
-  // ---- Tie cards. TIE_X/TIE_TAGS feed the current engine (level 4). TIE_CARDS is the full v6 set.
+  // ---- Tie cards. The full v6 set — 8 per level, 10 at XXX, so a long night of draws
+  // never repeats (the bag only refills after you've seen the level's whole deck).
+  // Every spicy card carries a softer alt; tags respect the players' off-the-table list.
   const tie = (t, tags, sec, alt) => ({ t, tags: tags || [], sec: sec || 60, alt, kind: 'tie' });
   window.TIE_CARDS = [
-    [tie('Tie! Rock-paper-scissors: the winner gets a 20-second hug from behind.', [], 20), tie('Tie! Both name your favourite moment of the night so far.', [], 30)],
-    [tie('Tie! Kiss until one of you laughs. The laugher picks the next game.', ['kissing'], 60, 'Hold hands until one of you laughs.'), tie('Tie! Trade one compliment about each other’s bodies.', [], 30)],
-    [tie('Tie! Sit facing each other, legs over legs, and kiss with your hands under each other’s shirts.', ['kissing'], 60, 'Face each other and hold hands.'), tie('Tie! Each kisses the other’s neck for 15 seconds. Whoever moans loses the next coin flip.', ['kissing'], 30, 'Cheek kisses instead.')],
-    [tie('Tie! Hands down each other’s pants for 30 seconds, then back to the game.', [], 30, 'Hands on each other’s thighs over clothes.'), tie('Tie! Swap laps: each sits in the other’s lap for 30 seconds while their hands roam.', [], 60, 'Each sits in the other’s lap, hands held.')],
-    [tie('Tie! Have sex for one minute in whatever position you are closest to.', ['penetration'], 60, 'One minute of kissing where you are.'), tie('Tie! Touch yourselves face to face for 60 seconds. Whoever looks away first loses the coin flip.', ['self'], 60, 'Eye contact for 60 seconds instead.'), tie('Tie! Sudden death: 30 seconds of oral each way. Flip a coin for who goes first.', ['oral'], 60, '30 seconds of neck kisses each way.')],
+    // 0 · Mild
+    [tie('Tie! Rock-paper-scissors: the winner gets a 20-second hug from behind.', [], 20),
+     tie('Tie! Both name your favourite moment of the night so far.', [], 30),
+     tie('Tie! Trade one compliment each — no repeats for the rest of the night.', [], 30),
+     tie('Tie! Slow dance to one song, forehead to forehead, no words.', [], 30),
+     tie('Tie! Hold hands for the whole next game. Palms stay touching.', ['kissing'], 30),
+     tie('Tie! Feed each other one bite of something sweet — no hands for the eater.', ['food'], 30),
+     tie('Tie! Hold eye contact for 30 seconds. First to smile kisses the other’s cheek.', [], 30),
+     tie('Tie! Whisper one thing you would steal about them if you could.', [], 20)],
+    // 1 · Flirty
+    [tie('Tie! Kiss until one of you laughs. The laugher picks the next game.', ['kissing'], 60, 'Hold hands until one of you laughs.'),
+     tie('Tie! Trade one compliment about each other’s bodies.', [], 30),
+     tie('Tie! One item of clothing off each — the other player chooses which.', ['strip'], 30, 'One accessory off each instead.'),
+     tie('Tie! Winner of a coin flip sits on the other’s lap for the whole next game.', [], 30),
+     tie('Tie! Kiss the other’s neck for 15 seconds each — no hands allowed.', ['kissing'], 30, 'Peck their cheek instead.'),
+     tie('Tie! Whisper what a perfect date with them looks like — in detail.', [], 30),
+     tie('Tie! Trade lap dances — 15 seconds each, clothes stay on.', [], 30, 'Trade slow hugs instead.'),
+     tie('Tie! Hands in each other’s back pockets while you pick the next game.', [], 30)],
+    // 2 · Hot
+    [tie('Tie! Sit facing each other, legs over legs, and kiss with your hands under each other’s shirts.', ['kissing'], 60, 'Face each other and hold hands.'),
+     tie('Tie! Each kisses the other’s neck for 15 seconds. Whoever moans loses the next coin flip.', ['kissing'], 30, 'Cheek kisses instead.'),
+     tie('Tie! Swap shirts for the whole next game.', ['strip'], 30, 'Swap seats instead.'),
+     tie('Tie! Hands down each other’s pants for 30 seconds, then back to the game.', [], 30, 'Hands on each other’s thighs over clothes.'),
+     tie('Tie! Coin flip: the winner gets a two-minute massage, hands may wander above the waist.', [], 120, 'Two-minute shoulder massage instead.'),
+     tie('Tie! Kiss everywhere above the waist for 60 seconds — swap who leads every ten.', ['kissing'], 60, 'Kiss slowly, hands held behind backs.'),
+     tie('Tie! Play the next game skin to skin above the waist.', ['strip'], 30, 'Play the next game holding bare hands instead.'),
+     tie('Tie! Whisper the naughtiest thought you have had tonight — then seal it with a kiss.', ['kissing'], 30, 'Whisper the sweetest thought instead.')],
+    // 3 · Wild
+    [tie('Tie! Swap laps: each sits in the other’s lap for 30 seconds while their hands roam.', [], 60, 'Each sits in the other’s lap, hands held.'),
+     tie('Tie! Both play the next round in underwear only.', ['strip'], 30, 'Both play the next round barefoot instead.'),
+     tie('Tie! Strip each other down to one item each — then pick the next game.', ['strip'], 30, 'Strip each other of one layer instead.'),
+     tie('Tie! Coin flip: heads, 60 seconds of oral for the winner — tails, for the loser. Either way, someone is lucky.', ['oral'], 60, '60 seconds of neck kisses instead.'),
+     tie('Tie! Hands between the legs, over clothes, 30 seconds — and no adjusting allowed.', [], 30, 'Hands on hips instead.'),
+     tie('Tie! Take each other’s shirts off using only teeth.', ['strip'], 30, 'Unbutton one cuff each with your teeth instead.'),
+     tie('Tie! Make out against the nearest wall until the timer ends.', ['kissing'], 60, 'Make out sitting down instead.'),
+     tie('Tie! Both of you, hands everywhere, 60 seconds — whoever pulls back first loses the next coin flip.', [], 60, 'A close slow hug instead.')],
+    // 4 · XXX
+    [tie('Tie! Have sex for one minute in whatever position you are closest to.', ['penetration'], 60, 'One minute of kissing where you are.'),
+     tie('Tie! Touch yourselves face to face for 60 seconds. Whoever looks away first loses the coin flip.', ['self'], 60, 'Eye contact for 60 seconds instead.'),
+     tie('Tie! Sudden death: 30 seconds of oral each way. Flip a coin for who goes first.', ['oral'], 60, '30 seconds of neck kisses each way.'),
+     tie('Tie! Both naked — play the next game skin to skin.', ['strip'], 30, 'Both down to underwear instead.'),
+     tie('Tie! Kiss each other’s inner thighs for 30 seconds each — coin flip for who goes first.', ['kissing'], 60, 'Kiss each other’s hands instead.'),
+     tie('Tie! Sixty-nine until the timer ends — first one to break focus picks the next game.', ['oral'], 90, 'Trade long kisses instead.'),
+     tie('Tie! Hands between the legs, nothing in the way, 60 seconds — no finishing allowed.', ['strip'], 60, 'Hands over clothes instead.'),
+     tie('Tie! Coin flip: ride or be ridden — one minute, right where you are.', ['penetration'], 60, 'A slow clothed grind instead.'),
+     tie('Tie! Sex in slow motion — kisses only move you, no hands, until the timer ends.', ['penetration'], 90, 'Slow dancing with no hands instead.'),
+     tie('Tie! One item stays on — everything else comes off for the rest of the night.', ['strip'], 30, 'One layer off instead.')],
   ];
   TIE_CARDS.forEach((L, lv) => K.finish(L, { lv, kind: 'tie', prefix: 'hm-tie' + lv }));
   window.TIE_X = [['Tie! Kiss each other’s inner thighs for 30 seconds each — coin flip for who goes first.', 'Tie! Both naked — play the next game skin to skin.', ...TIE_CARDS[4].map(x => x.t)]];
